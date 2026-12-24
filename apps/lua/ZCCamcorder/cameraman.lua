@@ -2,12 +2,13 @@
 -- movements of the camera, so takes can be cut together afterwards and recorded in one go.
 
 local operator = require('operator')
+local heads = require('heads')
 
 local cameraman = {}
 
 local RATE = 120  -- as in operator.lua
 local EYES, LOW = 1.62, 0.45
-local WIDE, TELE = math.rad(55), math.rad(6)
+local WIDE, TELE, HELMET = math.rad(55), math.rad(6), math.rad(68)
 local UP = vec3(0, 1, 0)
 local K, B, X = ui.KeyIndex, ac.GamepadButton, ac.GamepadAxis
 
@@ -102,7 +103,7 @@ local function seatOffset(car, window)
   return vec3(-eyes.x, eyes.y + 0.02, eyes.z - 0.12)
 end
 
---- On foot, then the passenger seat, then leaning out of the window, then out of the car again.
+--- On foot, then the passenger seat, then leaning out of the window, then on the driver's helmet, then out of the car again.
 function cameraman:ride()
   local car
   if not self.seat then
@@ -113,20 +114,31 @@ function cameraman:ride()
     self.wantYaw, self.wantPitch = angles(car.look)
     self.yaw, self.pitch, self.heading = self.wantYaw, self.wantPitch, self.wantYaw
     self.fov, self.wantFov = WIDE, WIDE
-  elseif self.seat.inside then
+  elseif self.seat.inside and not self.seat.helmet then
     car = ac.getCar(self.seat.car)
     self.seat = { car = self.seat.car, inside = false, offset = seatOffset(car, true) }
+  elseif not self.seat.helmet then
+    self.seat = { car = self.seat.car, inside = true, helmet = true }
+    self.wantYaw, self.wantPitch = heads.look(self.seat.car)
+    self.yaw, self.pitch, self.fov, self.wantFov = self.wantYaw, self.wantPitch, HELMET, HELMET
+    self.heading = nil
   else
-    car = ac.getCar(self.seat.car)
-    local side = vec3(car.look.z, 0, -car.look.x)
-    for _, away in ipairs({ 5, -5, 3.5, -3.5, 0 }) do  -- next to the road, if there is something to stand on
-      local spot = self.ground(car.position + side * away)
-      if spot and math.abs(spot.y - car.position.y) < 2 then self.feet = spot break end
-      self.feet = car.position
-    end
-    self.floor, self.seat = self.feet.y, nil
+    self:getOut()
   end
   self.lastTarget = nil
+end
+
+--- Stands next to the road where the car is now.
+function cameraman:getOut()
+  local car = ac.getCar(self.seat.car)
+  local side = vec3(car.look.z, 0, -car.look.x)
+  for _, away in ipairs({ 5, -5, 3.5, -3.5, 0 }) do  -- next to the road, if there is something to stand on
+    local spot = self.ground(car.position + side * away)
+    if spot and math.abs(spot.y - car.position.y) < 2 then self.feet = spot break end
+    self.feet = car.position
+  end
+  self.floor, self.seat = self.feet.y, nil
+  self.fov, self.wantFov = WIDE, WIDE
 end
 
 --- One picture later. follow: how much help there is with following a car, from 0 to 1.
@@ -139,10 +151,21 @@ function cameraman:update(input, dt, follow)
   local target, off = aimedAt(self, eye)
   local help = 0
   if target and off < math.max(0.12, self.fov * 0.9) then help = follow * limit((math.max(0.12, self.fov * 0.9) - off) / 0.1, 0, 1) end
-  self.locked = help > 0.5
   local moveYaw, movePitch = 0, 0
+  local helmet = self.seat and self.seat.helmet
+  if helmet and follow > 0 ~= self.led then self.led, self.heading = follow > 0, nil end
   if self.seat then
     local heading, slope = angles(ac.getCar(self.seat.car).look)
+    if helmet then
+      help = 0  -- the head doesn't follow cars
+      if follow > 0 then  -- the driver turns the head, and the player can still look elsewhere for a moment
+        heading, slope = heads.look(self.seat.car)
+        if input.mouse.x == 0 and input.mouse.y == 0 and input.turn == 0 and input.tilt == 0 then
+          local back = 1 - math.exp(-dt * 1.5)
+          self.wantYaw, self.wantPitch = self.wantYaw + wrap(heading - self.wantYaw) * back, self.wantPitch + (slope - self.wantPitch) * back
+        end
+      end
+    end
     if self.heading then moveYaw, movePitch = wrap(heading - self.heading), slope - (self.slope or slope) end
     self.heading, self.slope = heading, slope
   else self.heading, self.slope = nil, nil end
@@ -151,6 +174,7 @@ function cameraman:update(input, dt, follow)
     if math.abs(y) < 0.3 then moveYaw, movePitch = moveYaw + (y - moveYaw) * help, movePitch + (p - movePitch) * help end
   end
   self.target, self.lastTarget = target, target
+  self.locked = help > 0.5 or helmet and follow > 0
   local speed = self.fov / WIDE  -- slower when zoomed in
   self.wantYaw = self.wantYaw + moveYaw - input.mouse.x * 0.0022 * speed - input.turn * math.abs(input.turn) * 2.6 * speed * dt
   self.wantPitch = limit(self.wantPitch + movePitch - input.mouse.y * 0.0022 * speed + input.tilt * math.abs(input.tilt) * 1.8 * speed * dt, -1.35, 1.35)
@@ -159,7 +183,7 @@ function cameraman:update(input, dt, follow)
   self.pitch = self.pitch + movePitch * 0.9 + (self.wantPitch - self.pitch - movePitch * 0.9) * k
 
   -- Zooming: a slow motor, and the lens looks for focus after a longer zoom
-  self.wantFov = limit(self.wantFov * math.exp(-input.wheel * 0.16 - input.zoom * 1.1 * dt), TELE, WIDE)
+  self.wantFov = limit(self.wantFov * math.exp(-input.wheel * 0.16 - input.zoom * 1.1 * dt), TELE, helmet and HELMET or WIDE)
   local left = math.log(self.wantFov / self.fov)
   local step = limit(left * 6, -1.1, 1.1) * dt
   self.fov = self.fov * math.exp(step)
@@ -190,15 +214,21 @@ function cameraman:update(input, dt, follow)
 end
 
 function cameraman:eye()
+  if self.seat and self.seat.helmet then return (heads.camera(self.seat.car, self.yaw)) end
   if self.seat then return ac.getCar(self.seat.car).bodyTransform:transformPoint(self.seat.offset) end
   local n, t = operator.noise, self.time
   return vec3(self.feet.x, self.floor + self.height + math.abs(math.sin(self.step * math.pi)) * 0.035 * (self.pace or 0), self.feet.z)
     + vec3(n(self.seed + 5, t * 0.7), n(self.seed + 6, t * 0.8), n(self.seed + 7, t * 0.6)) * 0.03
 end
 
+function cameraman:up()
+  if self.seat and self.seat.helmet then return select(2, heads.camera(self.seat.car, self.yaw)) end
+  return UP
+end
+
 --- Where the camera is now, with the shaking of the hands: position, yaw, pitch, field of view (all in radians) and blur.
 function cameraman:view()
-  local n, t, s = operator.noise, self.time, math.rad(self.seat and 1.5 or 1 + (self.pace or 0))
+  local n, t, s = operator.noise, self.time, math.rad(self.seat and self.seat.helmet and 0.6 or self.seat and 1.5 or 1 + (self.pace or 0))
   return self:eye(), self.yaw + s * (n(self.seed + 1, t * 0.9) * 0.45 + n(self.seed + 2, t * 5) * 0.12),
     self.pitch + s * (n(self.seed + 3, t * 0.8) * 0.4 + n(self.seed + 4, t * 5.5) * 0.12), self.fov, math.sin(self.blur * math.pi) * 0.8
 end
@@ -208,7 +238,7 @@ function cameraman.direction(yaw, pitch)
 end
 
 --- How far it is zoomed in, from 0 to 1.
-function cameraman:zoom() return math.log(self.fov / WIDE) / math.log(TELE / WIDE) end
+function cameraman:zoom() return limit(math.log(self.fov / WIDE) / math.log(TELE / WIDE), 0, 1) end
 
 -- Takes ----------------------------------------------------------------------------------------------
 

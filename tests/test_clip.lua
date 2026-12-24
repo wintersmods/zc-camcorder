@@ -11,6 +11,7 @@ game.onFrame = function(t)  -- is the car in the picture?
   if not playing or not game.camera or not game.camera.fov then return end
   local clip = director.clip()
   local shot = clip.current
+  if t < shot.from or t > shot.to then return end  -- on the way to the next moment
   local c, pos = game.camera, game.car(0).position + vec3(0, 0.6, 0)
   local s = stats[shot] or { n = 0, seen = 0, size = 0, low = 1e9, jump = 0 }
   stats[shot] = s
@@ -18,7 +19,30 @@ game.onFrame = function(t)  -- is the car in the picture?
   local v = pos - c.transform.position
   local look = c.transform.look
   assert(math.abs(look:length() - 1) < 1e-3 and c.fov > 3 and c.fov < 90, 'camera')
-  if shot.type ~= 'passenger' then
+  if shot.type == 'helmet' then
+    assert(game.headShown == nil, 'the head is in front of the helmet cam')
+    -- looks to the place where the car will be, well within what a head can do
+    local now = game.car(0)
+    s.turned = math.max(s.turned or 0, math.deg(math.acos(math.min(1, look:dot(now.look)))))
+    local later = game.carAt(0, t + 1.2) - now.position
+    s.off = math.max(s.off or 0, math.deg(math.acos(math.min(1, look:dot(later) / later:length()))))
+    assert(c.transform.position:distance(now.position + vec3(0, 1.05, 0)) < 0.75, 'not at the head')
+  elseif shot.type == 'carcam' then
+    local now = game.car(0)
+    local at = c.transform.position - now.position
+    local side = vec3(now.look.z, 0, -now.look.x)
+    local v = vec3(at:dot(side), at.y, at:dot(now.look))
+    assert(math.abs(v.x) < 0.75 and v.y > 0.8 and v.y < 1.3 and math.abs(v.z) < 0.8, 'outside of the car ' .. tostring(v))
+    assert(game.headShown == 0, 'the driver has no head')
+    s.spot = s.spot or v
+    assert(s.spot:distance(v) < 0.001, 'must not move in the car')
+    s.fixed = tostring(v)
+  elseif shot.type == 'passenger' then assert(game.headShown == 0, 'the driver has no head')
+  end
+  if shot.type == 'roadside' or shot.type == 'guardrail' or shot.type == 'chase' then
+    -- the driver's head turns too
+    local neck = game.necks[0].world()
+    s.neck = math.max(s.neck or 0, math.deg(math.acos(math.min(1, neck:dot(game.car(0).look)))))
     local d = v:dot(look)
     local right = vec3(look.z, 0, -look.x):normalize()
     local tan = math.tan(math.rad(c.fov / 2))
@@ -36,6 +60,8 @@ local function run(click, limit)
   local n = 0
   repeat game.step() n = n + 1 until n > 5 and not director.busy() or n > limit * 90
   assert(n <= limit * 90, 'took too long')
+  assert(game.headShown == nil and game.neckFX, 'head not put back')
+  for _, n in pairs(game.necks) do assert(n.look:distance(vec3(0, 1, 0)) < 1e-3, 'neck not put back') end
   assert(game.camera == nil, 'camera not given back') assert(game.sim.cameraMode == 1, 'camera mode not put back')
   return n / 90
 end
@@ -54,7 +80,9 @@ local function check(expected)
     local m, r = clip.moments[s.moment], stats[s]
     print(string.format('  %d %-9s%s %.1f-%.1f %-9s frames %3d in view %3.0f%% width %.2f turn %4.0f deg/s%s', i, s.type, s.asked and '(' .. s.asked .. ')' or '', s.from, s.to, m.kind,
       r.n, r.seen / r.n * 100, r.size / r.n, r.jump, s.mount and ' mounted' or ''))
-    if s.type ~= 'passenger' then assert(r.seen / r.n > 0.8, 'the car is out of the picture') end
+    if s.type == 'helmet' then print('     head turned up to', r.turned, 'off by at most', r.off) assert(r.turned < 85 and r.off < 25, 'looks the wrong way')
+    elseif s.type == 'carcam' then print('     fixed at', r.fixed)
+    elseif s.type ~= 'passenger' then print('     driver turned up to', r.neck) assert(r.seen / r.n > 0.8, 'the car is out of the picture') end
   end
 end
 for _, seconds in ipairs({ 15, 30, 60 }) do
@@ -77,6 +105,24 @@ game.settings.vertical, game.settings.seconds = true, 15
 for _, l in ipairs({ 'digicam', 'night', 'clean' }) do
   game.settings.look = l run('##make', 200) check(15) game.step() game.click = '##home' game.step()
 end
+game.settings.cameras = 'helmet' run('##make', 200) check(15)
+for _, s in ipairs(director.clip().shots) do assert(s.type == 'helmet') end
+assert(#director.clip().shots == #director.clip().moments)
+game.settings.cameras = 'incar' game.step() game.click = '##home' game.step() game.click = nil
+for _, blocked in ipairs({ false, function(r) return r.d:dot(game.car(0).look) < -0.5 and 0.2 or -1 end }) do
+  game.blocked, game.settings.seconds = blocked or nil, 30
+  run('##make', 200) check(30)
+  local spots = {}
+  for i, s in ipairs(director.clip().shots) do
+    assert(s.type == (i % 2 == 1 and 'helmet' or 'carcam'))
+    if s.type == 'carcam' then spots[tostring(s.mount.offset)] = true assert(not blocked or s.mount.offset.z > -0.1, 'behind something') end
+  end
+  local n = 0 for _ in pairs(spots) do n = n + 1 end
+  assert(n >= (blocked and 2 or 3), 'always the same camera')
+  game.step() game.click = '##home' game.step() game.click = nil
+end
+game.settings.seconds = 15
+game.settings.cameras = 'mixed' game.step() game.click = '##home' game.step() game.click = nil
 -- stopping, paused replay, no helper, playing only
 game.click = '##make' for _ = 1, 1200 do game.step() end
 assert(director.busy(), 'should be busy') game.click = '##stopHud' game.step() game.step() assert(not director.busy(), 'should have stopped') assert(not game.camera, 'camera')

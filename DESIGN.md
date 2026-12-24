@@ -20,4 +20,8 @@ The player walks around in the replay, or rides along in a car, and films with m
 
 A take is the movement of the camera, not a video. Takes of the same part of the replay are cut together, changing every few seconds, and the result is played and recorded like a clip. So takes can be removed, cut differently or given another look without filming again.
 
+## Heads (`heads.lua`)
+
+Works out where each driver looks. The angle between where the car points and where it goes says how much it is drifting. In a drift the driver looks to where the car will be in about 0.75 seconds, on grip about 1.7 seconds. That place comes from the scan of the replay, else from the racing line of the track, else from how the car is turning. The head follows like a real one, with some lean from the forces. The same movement turns the neck of the driver models, so outside cameras show it. If a driver model can't be turned, only that part is left out.
+
 Left for later: near misses with walls, picture-by-picture rendering (smoke has to be checked first).

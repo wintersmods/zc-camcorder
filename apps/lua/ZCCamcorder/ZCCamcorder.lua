@@ -5,11 +5,11 @@ local looks = require('looks')
 local shots = require('shots')
 local director = require('director')
 
-local settings = ac.storage({ seconds = 30, vertical = false, look = 'tape', date = true, tag = true, microphone = true, save = true, follow = true })
+local settings = ac.storage({ seconds = 30, vertical = false, look = 'tape', date = true, tag = true, microphone = true, save = true, follow = true, cameras = 'mixed', heads = true })
 
 local function current()  -- a copy, so that nothing changes while a clip is being made
   return { seconds = settings.seconds, vertical = settings.vertical, look = settings.look, date = settings.date, tag = settings.tag,
-    microphone = settings.microphone, save = settings.save, follow = settings.follow }
+    microphone = settings.microphone, save = settings.save, follow = settings.follow, cameras = settings.cameras, heads = settings.heads }
 end
 
 function script.update()
@@ -83,21 +83,28 @@ ui.onExclusiveHUD(function(mode)
   local x, y, w, h = gap, size.y - bar + gap, size.x - bar * 3 - gap * 3, bar - gap * 2
   ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), look.button, h * 0.12)
   ui.drawRectFilled(vec2(x, y), vec2(x + w * math.min(1, progress), y + h), look.hover, h * 0.12)
-  look.label(string.format('%s  %.0f%%', stage, progress * 100), h * 0.55, x, y, w, h, ui.Alignment.Center, look.text)
-  if button('stopHud', 'Stop', x + w + gap, y, bar * 3, h, true) then director.stop() end
+  local endless = director.endless()
+  local text = endless and string.format('%s  %d:%02d', stage, math.floor(endless / 60), math.floor(endless % 60)) or string.format('%s  %.0f%%', stage, progress * 100)
+  look.label(text, h * 0.55, x, y, w, h, ui.Alignment.Center, look.text)
+  if button('stopHud', endless and 'Stop and save' or 'Stop', x + w + gap, y, bar * 3, h, true) then
+    if endless then director.finish() else director.stop() end
+  end
   return true
 end)
 
 -- The window -------------------------------------------------------------------------------------------
 
 local function homePage(x, y, w, h, gap)
-  local row = (h - gap * 8) / 10
+  local row = (h - gap * 10) / 12
   local size = math.min(row * 0.42, w * 0.04)
   if button('make', 'Make my clip', x, y, w, row * 1.5, true, math.min(row * 0.7, w * 0.08)) then director.makeClip(current()) end
   y = y + row * 1.5 + gap
   local part = (w - gap) * 0.62
   if button('film', 'Be the cameraman', x, y, part, row, true) then director.film(current()) end
   if button('follow', settings.follow and 'Lock on: on' or 'Lock on: off', x + part + gap, y, w - part - gap, row, settings.follow) then settings.follow = not settings.follow end
+  y = y + row + gap
+  if button('helmet', 'Record the helmet cam', x, y, part, row, true) then director.helmet(current()) end
+  if button('heads', 'Drivers turn heads', x + part + gap, y, w - part - gap, row, settings.heads) then settings.heads = not settings.heads end
   y = y + row + gap
 
   local message = director.message()
@@ -106,6 +113,8 @@ local function homePage(x, y, w, h, gap)
   y = y + row + gap
 
   settings.seconds = choice('seconds', { { 15, '15 seconds' }, { 30, '30 seconds' }, { 60, '60 seconds' } }, settings.seconds, x, y, w, row, gap) or settings.seconds
+  y = y + row + gap
+  settings.cameras = choice('cameras', { { 'mixed', 'All cameras' }, { 'helmet', 'Helmet cam' }, { 'incar', 'Helmet and car cams' } }, settings.cameras, x, y, w, row, gap) or settings.cameras
   y = y + row + gap
   local shape = choice('shape', { { false, 'Wide' }, { true, 'Vertical, for phones' } }, settings.vertical, x, y, w, row, gap)
   if shape ~= nil then settings.vertical = shape end
@@ -171,7 +180,7 @@ local function takesPage(x, y, w, h, gap)
   y = y + row + gap
   local each = math.min(row, (h - row * 4 - gap * 5) / #takes)
   for i, t in ipairs(takes) do
-    local place = not t.mount and 'on foot' or t.mount.inside and 'passenger seat' or 'out of the window'
+    local place = not t.mount and 'on foot' or t.mount.helmet and 'helmet cam' or t.mount.inside and 'passenger seat' or 'out of the window'
     look.label(string.format('Take %d, %s', i, place), size, x, y, w * 0.5, each, ui.Alignment.Start, look.text)
     look.label(string.format('%.1f s', t.to - t.from), size * 0.8, x + w * 0.52, y, w * 0.18, each, ui.Alignment.Start, look.dim)
     if button('remove' .. i, 'Remove', x + w * 0.7, y + 1, w * 0.3, each - 2, false, size * 0.85) then director.removeTake(i) return end

@@ -2,15 +2,20 @@
 
 Turns an Assetto Corsa replay into a finished video that looks like a mate filmed it.
 
-**Early version (0.3.3).** It records and saves videos with sound on my PC, but I'm still trying things out, so expect some rough edges.
+**Early version (0.4).** It records and saves videos with sound on my PC, but I'm still trying things out, so expect some rough edges.
 
 ## What it does
 
-**Make my clip** is one button. It watches the replay, finds the best moments (big angles, close tandems, near misses, fast corners), films them and cuts them together. The cameras are by the roadside, low by the guardrail, in the chase car and in the passenger seat. If you don't like a shot, press **Another angle** next to it and film the clip again.
+**Make my clip** is one button. It watches the replay, finds the best moments (big angles, close tandems, near misses, fast corners), films them and cuts them together. The cameras are by the roadside, low by the guardrail, in the chase car, on the driver's helmet and in the passenger seat. If you don't like a shot, press **Another angle** next to it and film the clip again.
 
 **Be the cameraman** puts the camera in your hands. Walk around in the replay or ride along in a car, and film with the mouse and keyboard or a gamepad. Film the same run a few times from different spots and it cuts your takes together.
 
+**Record the helmet cam** is one long shot from the driver's helmet, with no cuts, for a full run. It records from where the replay is until you press **Stop and save**. If you pause the replay, the recording waits too.
+
+The drivers turn their heads by themselves. In a drift they look where the car is going, and on grip they look further along the line. You see it in the helmet cam, and on the driver from the other cameras.
+
 - 15, 30 or 60 seconds for Make my clip
+- Pick the cameras for Make my clip: all of them, only the helmet cam, or the helmet cam swapping with cameras fixed inside the car
 - Wide (1920x1080) or vertical (1080x1920), 60 fps
 - Four looks: 90s tape, 2003 digicam, night vision and clean
 - Date stamp, old camera sound and a small ZC Camcorder tag, all optional
@@ -36,12 +41,12 @@ Copy the `apps` folder into your `assettocorsa` folder. Open a replay, let it pl
 | Walk, run | WASD, Shift | Left stick, press it |
 | Lock on to cars, on or off | F | RB |
 | Get down low | C | B |
-| Passenger seat, out of the window, on foot | E | X |
+| Passenger seat, out of the window, helmet cam, on foot | E | X |
 | Back to the last take | R | Y |
 | 5 seconds back or forward | Left, Right | D-pad |
 | Done | Enter | Start |
 
-**Lock on** makes the camera follow the car you're pointing at. Switch it off, before or while filming, and nothing steers the shot but you.
+**Lock on** makes the camera follow the car you're pointing at. Switch it off, before or while filming, and nothing steers the shot but you. On the helmet cam it turns the driver's head for you.
 
 ## If something is wrong
 
@@ -61,5 +66,6 @@ On Linux with `g++-mingw-w64-x86-64-posix` installed:
 
     luajit tests/test_clip.lua apps/lua/ZCCamcorder tests
     luajit tests/test_cameraman.lua apps/lua/ZCCamcorder tests
+    luajit tests/test_helmet.lua apps/lua/ZCCamcorder tests
 
 They run the app in a small stand-in for the game.

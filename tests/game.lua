@@ -35,7 +35,7 @@ end
 M.carAt = carAt
 
 local sim = { isReplayActive = true, windowSize = vec2(W, H), cameraMode = 1, focusedCar = 0, carsCount = 3, replayFrameMs = 1000 / 30, replayFrames = 2700,
-  replayCurrentFrame = 300, replayPlaybackRate = 1, dt = 1 / 90, timestamp = 1790000000 }
+  replayCurrentFrame = 300, replayPlaybackRate = 1, trackLengthM = 5000, dt = 1 / 90, timestamp = 1790000000 }
 M.sim, M.t = sim, 10
 local shown = 10  -- what is on screen is one game frame behind
 local function car(i)
@@ -47,6 +47,20 @@ local function car(i)
 end
 M.car = car
 local control, handles, byHandle = nil, 0, {}
+-- The driver's neck, in a parent that has the axes of the car in another order
+M.necks, M.neckFX = {}, true
+function M.driver(index)
+  local neck = M.necks[index] or { look = vec3(0, 1, 0), up = vec3(0, 0, 1), side = vec3(1, 0, 0) }
+  M.necks[index] = neck
+  local function axes() local c = car(index) return vec3(c.look.z, 0, -c.look.x), c.look, c.up end
+  local node = { size = function() return 1 end, getTransformationRaw = function() return neck end }
+  function node:findNodes(name) assert(name == 'DRIVER:RIG_Nek') return self end
+  function node:raycast(r) return M.blocked and M.blocked(r) or -1 end
+  function node:getParent() return { getWorldTransformationRaw = function() return { inverse = function()
+    return { transformVector = function(_, v) local x, y, z = axes() return vec3(v:dot(x), v:dot(y), v:dot(z)) end } end } end } end
+  function neck.world() local x, y, z = axes() return x * neck.look.x + y * neck.look.y + z * neck.look.z end
+  return node
+end
 M.keys, M.mouse, M.wheel = {}, vec2(), 0
 ac = setmetatable({ getSim = function() return sim end, getCar = car, dirname = function() return M.app end, log = function(s) M.log = s end,
   onRelease = function() end, FolderID = { ExtRoot = 1 }, getFolder = function() return 'C:/ac/extension' end,
@@ -55,12 +69,15 @@ ac = setmetatable({ getSim = function() return sim end, getCar = car, dirname = 
   isKeyDown = function(k) return M.keys[k] == true end, isGamepadButtonPressed = function() return false end, getGamepadAxisValue = function() return 0 end,
   accessMouseDelta = function(_, _, force) assert(force) local d = M.mouse M.mouse = vec2() return d end,
   CameraMode = { Cockpit = 0, Free = 6 }, setCurrentCamera = function(m) sim.cameraMode = m end, focusCar = function() end,
-  forceVisibleHeadNodes = function() end, forceDetailedCarLOD = function() end,
+  forceVisibleHeadNodes = function(i, v) M.headShown = v and i or nil end, forceDetailedCarLOD = function() end,
   storage = function(t) M.settings = t return t end,
   writeMemoryMappedFile = function(_, layout) control = ffi.new('struct {' .. layout .. '}') M.control = control return control end,
   setReplayPosition = function(f, k) assert(k >= 0 and k < 1 and f == math.floor(f)) M.t = (f + k) * sim.replayFrameMs / 1000 end,
   grabCamera = function() M.camera = { transform = {}, dispose = function() M.camera = nil end } return M.camera end,
-  findNodes = function() return { raycast = function(_, r)  -- the walls, checked in steps
+  hasTrackSpline = function() return M.spline == true end,
+  worldCoordinateToTrackProgress = function(p) return p.z / 0.8 / 5000 end, trackProgressToWorldCoordinate = function(v) return road(v * 5000) end,
+  updateDriverModel = function() end, disableNeckFXDriverModelMovement = function(v) M.neckFX = not v end,
+  findNodes = function(what) if what ~= 'trackRoot:yes' then return M.driver(tonumber(what:match('carRoot:(%d+)'))) end return { raycast = function(_, r)  -- the walls, checked in steps
     for i = 1, math.floor(r.l * 2) do
       local p = r.p + r.d * (i / 2)
       local s = p.z / 0.8
@@ -129,7 +146,7 @@ function M.step()
   local covered = M.exclusive('replay')
   M.hud = false
   if not covered then script.windowMain() end
-  M.t = M.t + sim.replayPlaybackRate / 90
+  M.t = math.min(M.t + sim.replayPlaybackRate / 90, (sim.replayFrames - 1) * sim.replayFrameMs / 1000)
   M.draws = M.draws + 1
 end
 return M

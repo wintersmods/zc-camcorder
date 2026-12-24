@@ -7,6 +7,7 @@ local shots = require('shots')
 local looks = require('looks')
 local recorder = require('recorder')
 local cameraman = require('cameraman')
+local heads = require('heads')
 
 local director = {}
 
@@ -18,6 +19,7 @@ local SLICE = 0.004  -- seconds per game frame for finding camera spots
 local clip      -- the clip as planned: settings, moments, shots, world
 local found     -- the last clip with moments and cameras found by the app
 local takes, cutSeed = {}, 1  -- filmed by hand
+local endless  -- while one long shot is recorded: finish is set to stop and save
 local takesOf = 0  -- frames in the replay that the takes are from
 local filming   -- what the viewfinder shows while filming by hand
 local work      -- coroutine that is making it
@@ -65,7 +67,7 @@ local function plan(settings)
   frames = {}
   local last = -1
   for _, m in ipairs(chosen) do
-    for f = math.floor((m.from - 6) / frameTime), math.ceil((m.to + 1.5) / frameTime) do
+    for f = math.floor((m.from - 6) / frameTime), math.ceil((m.to + 2.2) / frameTime) do
       if f > last and f >= 0 and f <= sim.replayFrames - 2 then frames[#frames + 1], last = f, f end
     end
   end
@@ -89,7 +91,7 @@ local function plan(settings)
     local p = path.new(fine, i, frameTime)
     if #p.list > 2 then world.paths[i] = p end
   end
-  clip = { settings = settings, moments = chosen, world = world, shots = shots.split(chosen, seed), frameTime = frameTime,
+  clip = { settings = settings, moments = chosen, world = world, shots = shots.split(chosen, seed, settings.cameras), frameTime = frameTime,
     frames = sim.replayFrames }
   found = clip
 end
@@ -121,7 +123,17 @@ local function takeCamera()
   if not grabbed then fail('Another app is holding the camera', tostring(problem)) end
 end
 
+local headShown  -- car whose driver keeps the head in cockpit view
+
+--- From inside the car the driver's head is only wanted if the camera is not on it.
+local function showHead(car, shown)
+  if headShown and (headShown ~= car or not shown) then ac.forceVisibleHeadNodes(headShown, false) headShown = nil end
+  if shown then ac.forceVisibleHeadNodes(car, true) headShown = car end
+end
+
 local function giveBackCamera()
+  if grabbed then heads.release() end
+  showHead(nil, false)
   if grabbed then grabbed:dispose() grabbed = nil end
   if before then
     if before.car >= 0 then ac.focusCar(before.car) end
@@ -137,7 +149,7 @@ local function pointCamera(shot, t)
     ac.focusCar(inside and shot.mount.car or clip.world.main)
     ac.setCurrentCamera(inside and ac.CameraMode.Cockpit or ac.CameraMode.Free)
   end
-  if shot.mount and shot.mount.inside then ac.forceVisibleHeadNodes(shot.mount.car, true) end
+  showHead(shot.mount and shot.mount.car, shot.mount ~= nil and shot.mount.inside and not shot.mount.helmet)
   ac.forceDetailedCarLOD(clip.world.main)
   local pos, look, up, fov, blur = shots.camera(shot, t)
   grabbed.transform.position, grabbed.transform.look, grabbed.transform.up = pos, look, up
@@ -171,7 +183,7 @@ local function lookAndSize(settings)
   return look, settings.vertical and vec2(1080, 1920) or vec2(1920, 1080)
 end
 
-local function play(settings)
+local function openVideo(settings)
   local look, size = lookAndSize(settings)
   stage, progress = 'Getting ready to record', 0
   if settings.save then
@@ -179,10 +191,32 @@ local function play(settings)
     while recorder.state() == 'starting' do coroutine.yield() end
     if recorder.state() == 'failed' then local r = recorder.result() fail(r.text, r.details) end
   else prepareCanvas(size) end
+  return look
+end
 
+local function closeVideo(settings)
+  playing = false
+  giveBackCamera()
+  if settings.save then
+    stage, progress = 'Saving the video', 1
+    recorder.close()
+    while recorder.state() == 'saving' do coroutine.yield() end
+    local r = recorder.result()
+    if recorder.state() == 'failed' then fail(r.text, r.details) end
+    message = r
+  else
+    message = { text = 'That was your clip', details = 'It was not saved, as "Save video" is off.' }
+  end
+end
+
+local function play(settings)
+  local look = openVideo(settings)
   takeCamera()
   clip.current = nil
   local total, done = 0, 0
+  local function moveHeads(t)
+    heads.update(ac.getSim().dt, grabbed.transform.position, clip.world.main, clip.world.paths, t, settings.heads)
+  end
   for _, m in ipairs(clip.moments) do total = total + m.to - m.from end
   local first = 1
   for index, m in ipairs(clip.moments) do
@@ -191,6 +225,7 @@ local function play(settings)
     if settings.save then recorder.hold() end
     local clock = { t = math.max(0, m.from - LEAD) }
     ac.setReplayPosition(math.floor(clock.t / clip.frameTime), 0)
+    moveHeads(clock.t)
     pointCamera(clip.shots[first], clock.t)
     for _ = 1, 6 do coroutine.yield() end  -- until the new position is on screen
     clock.t = ac.getSim().replayCurrentFrame * clip.frameTime
@@ -219,24 +254,14 @@ local function play(settings)
           if not recording then recorder.go() recording = true end
         end
       end
+      moveHeads(t)
       clip.blur = pointCamera(shotAt(first, lastShot, t), t)
       coroutine.yield()
     end
     done = done + m.to - m.from
     first = lastShot + 1
   end
-  playing = false
-  giveBackCamera()
-  if settings.save then
-    stage, progress = 'Saving the video', 1
-    recorder.close()
-    while recorder.state() == 'saving' do coroutine.yield() end
-    local r = recorder.result()
-    if recorder.state() == 'failed' then fail(r.text, r.details) end
-    message = r
-  else
-    message = { text = 'That was your clip', details = 'It was not saved, as "Save video" is off.' }
-  end
+  closeVideo(settings)
 end
 
 -- For the window ---------------------------------------------------------------------------------------
@@ -299,7 +324,7 @@ local function film(settings)
   local me = cameraman.new(pos, ahead, ground, os.time() % 100000)
   if pos:distance(ac.getCar(main).position) > 120 or not ground(pos) then  -- starts next to the car
     me.seat = { car = main, inside = false }
-    me:ride()
+    me:getOut()
     me.wantYaw = math.atan2(ac.getCar(main).look.x, ac.getCar(main).look.z)
     me.yaw = me.wantYaw
   end
@@ -333,6 +358,7 @@ local function film(settings)
       filming.follow = not filming.follow
       tell(filming.follow and 'Locks on to cars' or 'Lock-on is off, you aim')
     end
+    heads.update(dt, me:eye(), me.seat and me.seat.car, nil, clock.t, settings.heads)
     me:update(input, dt, filming.follow and 0.85 or 0)
     if samples and not me:note(samples, clock.t) then endTake() end
     if input.record then
@@ -359,10 +385,10 @@ local function film(settings)
     end
     if cockpit then
       ac.focusCar(me.seat.car)
-      ac.forceVisibleHeadNodes(me.seat.car, true)
     end
+    showHead(me.seat and me.seat.car, cockpit and not me.seat.helmet)
     if me.target then ac.forceDetailedCarLOD(me.target.index) end
-    grabbed.transform.position, grabbed.transform.look, grabbed.transform.up = eye, cameraman.direction(yaw, pitch), vec3(0, 1, 0)
+    grabbed.transform.position, grabbed.transform.look, grabbed.transform.up = eye, cameraman.direction(yaw, pitch), me:up()
     grabbed.fov, grabbed.ownShare = math.deg(fov), 1
     filming.seconds = samples and #samples > 0 and clock.t - samples[1].t or nil
     filming.locked = filming.follow and me.locked
@@ -373,6 +399,62 @@ local function film(settings)
   filming = nil
   giveBackCamera()
 end
+
+--- One long shot from the driver's helmet, from here until the player stops it or the replay ends.
+local function helmet(settings)
+  local sim = ac.getSim()
+  local look = openVideo(settings)
+  takeCamera()
+  local frameTime = sim.replayFrameMs / 1000
+  local world = { main = math.max(0, sim.focusedCar), aspect = aspect(settings), paths = {} }
+  local shot = shots.helmet(world, os.time() % 100000)
+  clip = { frameTime = frameTime, world = world }
+  local clock = { t = sim.replayCurrentFrame * frameTime }
+  local last, moved, recording, seconds = clock.t, os.preciseClock(), false, 0
+  endless = {}
+  if settings.save then recorder.hold() end
+  local settle = 0.7  -- seconds for the camera and the head to get in place
+  while not endless.finish do
+    follow(clock)
+    local now = os.preciseClock()
+    if clock.t < last - 1 or sim.replayCurrentFrame >= sim.replayFrames - 2 then break end  -- the replay ended or started again
+    if settings.save and recorder.state() ~= 'ready' then
+      local r = recorder.result()
+      fail(r and r.text or 'The recording stopped', r and r.details)
+    end
+    if math.abs(clock.t - last) > 0.0005 then moved = now end
+    last, settle = clock.t, settle - sim.dt
+    heads.update(sim.dt, grabbed.transform.position, world.main, nil, clock.t, settings.heads)
+    if settle <= 0 then
+      playing, stage, progress = true, settings.save and 'Recording the helmet cam' or 'Playing the helmet cam', 0
+      if now - moved > 0.25 then  -- nothing is recorded while the replay is paused
+        if recording then recorder.hold() recording = false end
+        stage = 'Paused'
+      else
+        seconds = seconds + sim.dt
+        local target = settings.save and recorder.canvas() or canvas
+        looks.draw(target, look, { time = seconds + 20, date = settings.date, blur = 0, cut = 0, tag = 0 })
+        director.picture = target
+        if settings.save then
+          recorder.drawn()
+          if not recording then recorder.go() recording = true end
+        end
+      end
+    end
+    endless.seconds = seconds
+    pointCamera(shot, clock.t)
+    coroutine.yield()
+  end
+  endless = nil
+  closeVideo(settings)
+end
+
+--- Records from the driver's helmet until director.finish() is called.
+function director.helmet(settings) start(function() helmet(settings) end) end
+--- Seconds recorded so far if this is a recording without an end, or nil.
+function director.endless() return endless and (endless.seconds or 0) end
+--- Stops it and saves the video.
+function director.finish() if endless then endless.finish = true end end
 
 --- Lets the player film. Takes are added to the ones there are.
 function director.film(settings) start(function() film(settings) end) end
@@ -404,7 +486,7 @@ function director.busy() return work ~= nil, stage, progress, playing end
 
 function director.stop()
   if not work then return end
-  work, playing, filming = nil, false, nil
+  work, playing, filming, endless = nil, false, nil, nil
   recorder.close()
   giveBackCamera()
   message = message or { text = 'Stopped' }

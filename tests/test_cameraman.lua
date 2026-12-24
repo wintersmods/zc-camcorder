@@ -67,6 +67,14 @@ press('R') assert(math.abs(game.t - one.from + 1.6) < 0.3, 'back to the take') s
 press('Space') steps(5) press('Space')
 press('E') assert(me.seat and not me.seat.inside and game.sim.cameraMode == 6)
 press('R') steps(3) press('Space') steps(7) press('Space')
+-- on the helmet: the head turns by itself, unless lock-on is off
+press('E') assert(me.seat.helmet and me.seat.inside and game.sim.cameraMode == 0 and game.headShown == nil, 'helmet')
+steps(2)
+local function turned() return math.abs((me.yaw - math.atan2(game.car(me.seat.car).look.x, game.car(me.seat.car).look.z) + math.pi) % (2 * math.pi) - math.pi) end
+local most = 0 for _ = 1, 400 do game.step() most = math.max(most, turned()) end
+print('head turned', math.deg(most)) assert(most > 0.25 and most < 1.4 and f.locked, 'the head must turn')
+press('F') steps(0.5) local kept = turned() steps(3) print('moved by itself', turned() - kept) assert(math.abs(turned() - kept) < 0.02, 'the head must stay')
+press('F') press('E') assert(not me.seat) press('E') press('E') assert(me.seat and not me.seat.inside)
 -- a jump ends a take, and a very short one is not kept
 press('Space') steps(0.3) press('Space') assert(#director.takes() == 3) 
 press('Right') press('Right') press('Space') steps(3) press('Left') steps(0.2) assert(#director.takes() == 4, #director.takes()) assert(not f.seconds)
