@@ -1,0 +1,23 @@
+# How ZC Camcorder works
+
+## Make my clip
+
+One press in a replay gives a finished video. The app, not the player, picks the moments, the camera spots and the cuts.
+
+1. **Scan** (`scan.lua`): steps through the whole replay quickly and notes where every car is, then again in detail for the chosen moments.
+2. **Moments** (`moments.lua`): scores angle, speed, cornering, tandems and near misses, and picks the best windows. Shown in the order they happened.
+3. **Shots** (`shots.lua`): splits each moment into shots of 2.5 to 5 seconds and finds a camera spot for each: roadside, guardrail, chase car or passenger. Spots need ground to stand on, a clear view and a safe distance from the cars.
+4. **Camera operator** (`operator.lua`): works out the hand-held aim, late zoom and shake ahead of time, so the same shot always comes out the same.
+5. **Play and record** (`director.lua`, `recorder.lua`): the replay plays at normal speed, so smoke and sound are right. Recording holds while it jumps to the next moment.
+6. **Looks** (`looks.lua`): 90s tape, 2003 digicam, night vision and clean.
+
+"Another angle" gives one shot a new camera and keeps the others; the clip is then made again.
+If recording doesn't work on a PC, the clip can still be played on screen and recorded with OBS.
+
+## Be the cameraman (`cameraman.lua`)
+
+The player walks around in the replay, or rides along in a car, and films with mouse and keyboard or a gamepad. The app adds the weight of the hands, their shaking, the slow zoom and the search for focus. "Help me aim" follows the car nearest to the middle of the picture.
+
+A take is the movement of the camera, not a video. Takes of the same part of the replay are cut together, changing every few seconds, and the result is played and recorded like a clip. So takes can be removed, cut differently or given another look without filming again.
+
+Left for later: near misses with walls, picture-by-picture rendering (smoke has to be checked first).

@@ -1,0 +1,64 @@
+# ZC Camcorder
+
+Turns an Assetto Corsa replay into a finished video that looks like a mate filmed it.
+
+**Early version (0.3).** I haven't run it in the game yet, so expect things to break.
+
+## What it does
+
+**Make my clip** is one button. It watches the replay, finds the best moments (big angles, close tandems, near misses, fast corners), films them and cuts them together. The cameras are by the roadside, low by the guardrail, in the chase car and in the passenger seat. If you don't like a shot, press **Another angle** next to it and film the clip again.
+
+**Be the cameraman** puts the camera in your hands. Walk around in the replay or ride along in a car, and film with the mouse and keyboard or a gamepad. Film the same run a few times from different spots and it cuts your takes together.
+
+- 15, 30 or 60 seconds for Make my clip
+- Wide (1920x1080) or vertical (1080x1920), 60 fps
+- Four looks: 90s tape, 2003 digicam, night vision and clean
+- Date stamp, old camera sound and a small ZC Camcorder tag, all optional
+- Records the video and the game's sound by itself, so you don't need OBS. Switch **Save video** off if you'd rather record it yourself
+
+## What you need
+
+- Assetto Corsa on PC with [Custom Shaders Patch](https://acstuff.club/patch/). I'm building it on 0.3.1
+- Windows 11, or a recent version of Windows 10
+- A monitor. It isn't made for VR
+
+## Install
+
+Copy the `apps` folder into your `assettocorsa` folder. Open a replay, let it play at normal speed, and open **ZC Camcorder** from the app bar on the right. Videos go to `Videos\ZC Camcorder`.
+
+## Filming by hand
+
+| | Keyboard and mouse | Gamepad |
+|---|---|---|
+| Start and stop a take | Click or Space | A |
+| Aim | Mouse | Right stick |
+| Zoom | Wheel | Triggers |
+| Walk, run | WASD, Shift | Left stick, press it |
+| Get down low | C | B |
+| Passenger seat, out of the window, on foot | E | X |
+| Back to the last take | R | Y |
+| 5 seconds back or forward | Left, Right | D-pad |
+| Done | Enter | Start |
+
+**Help me aim** makes the camera follow the car you're pointing at. Turn it off to do it all yourself.
+
+## If something is wrong
+
+The recorder writes a log to `%TEMP%\ZCCamcorder.log`. Please include it if you report a problem, with the message the app shows.
+
+## How it works
+
+The app is written in Lua. Lua can't write video files, so a small helper, `ZCCamcorder.exe`, does that. It takes the finished pictures from the graphics card, records only the game's sound, and closes itself with the game. It doesn't use the internet. The full source is in `helper`, and [DESIGN.md](DESIGN.md) explains the parts.
+
+## Building the helper
+
+On Linux with `g++-mingw-w64-x86-64-posix` installed:
+
+    sh helper/build.sh
+
+## Tests
+
+    luajit tests/test_clip.lua apps/lua/ZCCamcorder tests
+    luajit tests/test_cameraman.lua apps/lua/ZCCamcorder tests
+
+They run the app in a small stand-in for the game.
