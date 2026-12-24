@@ -62,9 +62,9 @@ function cameraman.new(pos, look, ground, seed)
   return me
 end
 
---- The car nearest to the middle of the picture, to help with following it.
+--- The car being followed or nearest to the middle of the picture, to help with following it.
 local function aimedAt(me, eye)
-  local best, bestOff
+  local best, bestRank, bestOff
   local sim = ac.getSim()
   for i = 0, sim.carsCount - 1 do
     local car = ac.getCar(i)
@@ -73,7 +73,11 @@ local function aimedAt(me, eye)
       if v:length() < 250 then
         local yaw, pitch = angles(v)
         local off = math.sqrt(wrap(yaw - me.yaw) ^ 2 + (pitch - me.pitch) ^ 2)
-        if not bestOff or off < bestOff then best, bestOff = { index = i, yaw = yaw, pitch = pitch, distance = v:length() }, off end
+        -- Stays with the same car unless another is clearly closer to the middle, as cars in a tandem are nearly in line
+        local rank = me.lastTarget and me.lastTarget.index == i and off - me.fov * 0.25 or off
+        if not bestRank or rank < bestRank then
+          best, bestRank, bestOff = { index = i, yaw = yaw, pitch = pitch, distance = v:length() }, rank, off
+        end
       end
     end
   end
@@ -130,6 +134,7 @@ function cameraman:update(input, dt, follow)
   self.time = self.time + dt
   local eye = self:eye()
 
+  -- In the game's world, turning right makes the yaw smaller
   -- Aiming: the hands follow what the player asks for a moment later
   local target, off = aimedAt(self, eye)
   local help = 0
@@ -146,7 +151,7 @@ function cameraman:update(input, dt, follow)
   end
   self.target, self.lastTarget = target, target
   local speed = self.fov / WIDE  -- slower when zoomed in
-  self.wantYaw = self.wantYaw + moveYaw + input.mouse.x * 0.0022 * speed + input.turn * math.abs(input.turn) * 2.6 * speed * dt
+  self.wantYaw = self.wantYaw + moveYaw - input.mouse.x * 0.0022 * speed - input.turn * math.abs(input.turn) * 2.6 * speed * dt
   self.wantPitch = limit(self.wantPitch + movePitch - input.mouse.y * 0.0022 * speed + input.tilt * math.abs(input.tilt) * 1.8 * speed * dt, -1.35, 1.35)
   local k = 1 - math.exp(-dt * 11)
   self.yaw = self.yaw + moveYaw * 0.9 + (self.wantYaw - self.yaw - moveYaw * 0.9) * k
@@ -166,7 +171,7 @@ function cameraman:update(input, dt, follow)
 
   -- Walking
   self.height = self.height + ((self.low and LOW or EYES) - self.height) * (1 - math.exp(-dt * 5))
-  local ahead, right = vec3(math.sin(self.yaw), 0, math.cos(self.yaw)), vec3(math.cos(self.yaw), 0, -math.sin(self.yaw))
+  local ahead, right = vec3(math.sin(self.yaw), 0, math.cos(self.yaw)), vec3(-math.cos(self.yaw), 0, math.sin(self.yaw))
   local want = ahead * input.ahead + right * input.right
   local length = want:length()
   if length > 1 then want = want / length end

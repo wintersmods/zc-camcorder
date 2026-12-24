@@ -22,6 +22,19 @@ local start = me.feet:clone()
 game.keys.W = true steps(1) game.keys.W = nil steps(0.5)
 local walked = me.feet:distance(start)
 assert(walked > 2 and walked < 3.6, 'walked ' .. walked)
+-- In the game's world, right is at -x when looking along +z
+local function toRight(look, v) return v:dot(vec3(-look.z, 0, look.x)) end
+local before, ahead = me.feet:clone(), cameraman.direction(me.yaw, 0)
+game.keys.D = true steps(0.5) game.keys.D = nil
+assert(toRight(ahead, me.feet - before) > 0.5, 'D must go right')
+steps(0.5) director.filming().me.lastTarget = nil
+local yaw = me.wantYaw
+me:update({ right = 0, ahead = 0, mouse = vec2(200, 0), turn = 0, tilt = 0, zoom = 0, wheel = 0 }, 0.01, 0)
+assert(toRight(cameraman.direction(yaw, 0), cameraman.direction(me.wantYaw, 0)) > 0.1, 'mouse to the right must look right')
+yaw = me.wantYaw
+me:update({ right = 0, ahead = 0, mouse = vec2(), turn = 1, tilt = 0, zoom = 0, wheel = 0 }, 0.1, 0)
+assert(toRight(cameraman.direction(yaw, 0), cameraman.direction(me.wantYaw, 0)) > 0.1, 'stick to the right must look right')
+me.feet, me.floor = before, before.y  -- back to the side of the road
 press('Left') press('Left')  -- 10 s back, so that the car comes by again
 local v = game.car(0).position - me:eye()
 me.wantYaw = math.atan2(v.x, v.z) me.wantPitch = 0
