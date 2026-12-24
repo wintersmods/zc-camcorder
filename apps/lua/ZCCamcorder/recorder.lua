@@ -110,11 +110,16 @@ function recorder.update()
     if job.release then control.hold, job.release = 0, nil end
   end
 
-  if control.state == STATE.saved then
+  if control.state == STATE.recording then job.started = true end
+  -- After recorder.close() the helper goes back to idle as soon as the file is done, often before the next game frame
+  local done = job.closed and job.started and control.state == STATE.idle
+  if control.state == STATE.saved or done and control.error < 0x80000000 then
     finish('saved', string.format('Saved %.0f seconds', control.frames / job.fps), string.format('%d pictures, %d shown twice, slowest %.1f ms, %s',
       control.frames, control.late, control.slowest, control.peak > 0.001 and 'sound recorded' or 'NO SOUND'))
-  elseif control.state == STATE.failed then
+  elseif control.state == STATE.failed or done then
     finish('failed', 'The recording failed', string.format('%s (%08X)', ffi.string(control.step), tonumber(control.error)))
+  elseif job.closed and not job.started and control.state == STATE.idle and now - job.closed > 1 then
+    finish('failed', 'Nothing was recorded', 'It was stopped before the recorder was ready')
   elseif job.closed then
     if now - job.closed > 60 then finish('failed', 'The recorder stopped answering', 'See ZCCamcorder.log in the Windows temp folder') end
   elseif control.state == STATE.recording then

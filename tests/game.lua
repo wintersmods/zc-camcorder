@@ -112,7 +112,7 @@ local function helper()
     end
   elseif control.state == 2 then
     saving = saving - 1
-    if saving == 0 then control.state = 3 ffi.copy(control.file, 'C:\\clip.mp4') end
+    if saving == 0 then control.state = 0 ffi.copy(control.file, 'C:\\clip.mp4') end  -- 'saved' is over before the game draws again
   elseif control.state >= 3 and control.mode == 0 then control.state = 0 end
 end
 
