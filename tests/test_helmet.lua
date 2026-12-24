@@ -26,16 +26,16 @@ for _, spline in ipairs({ false, true }) do
   game.sim.replayPlaybackRate = 0 steps(5) assert(director.endless() - before < 0.4) game.sim.replayPlaybackRate = 1 steps(2)
   -- next to the temple, on the passenger's side, and pointing where the helmet points
   local car = game.car(0)
-  local e, at = car.driverEyesPosition, game.camera.transform.position - car.position
+  local e, at = car.driverEyesPosition, game.seen - car.position
   local neck, look = game.necks[0].world(), game.camera.transform.look
   local bone = game.necks[0]
   local function base() local c = game.car(0) return c.bodyTransform:transformPoint(vec3(e.x, e.y - 0.13, e.z - 0.12)) + bone.space(bone.position) end
-  local off = (game.camera.transform.position - base()):dot(bone.space(bone.side)) * (e.x > 0 and -1 or 1)
+  local off = (game.seen - base()):dot(bone.space(bone.side)) * (e.x > 0 and -1 or 1)
   -- the camera makes every movement of the head, as if it was one piece
   local first, moved, swayed = nil, 0, 0
   for _ = 1, 90 * 8 do
     game.step()
-    local v, look = game.camera.transform.position - base(), game.camera.transform.look
+    local v, look = game.seen - base(), game.camera.transform.look
     local now = {}
     for i, axis in ipairs({ bone.side, bone.up, bone.look }) do now[i], now[i + 3] = v:dot(bone.space(axis)), look:dot(bone.space(axis)) end
     first = first or now
@@ -45,7 +45,7 @@ for _, spline in ipairs({ false, true }) do
   print('moves against the helmet', moved, 'while the head turned', swayed)
   assert(moved < 0.012)
   print('beside the head', off, 'away from the helmet', angle(neck, look))
-  assert(math.abs(off - 0.29) < 0.01 and angle(neck, look) < 1.5 and game.headShown == 0)
+  assert(math.abs(off - 0.31) < 0.01 and angle(neck, look) < 1.5 and game.headShown == 0)
   local length = director.endless()
   if stops then game.keys.Return = true game.step() game.keys.Return = nil else game.press(2400, 1400) end stops = not stops finish()
   local m = director.message()
@@ -66,7 +66,7 @@ end
 game.settings.run = 60 game.texts = {}
 game.step() game.click = '##dashcam' game.step() steps(5)
 local car = game.car(0)
-local at = game.camera.transform.position - car.position
+local at = game.seen - car.position
 print('dash cam at', at:dot(vec3(car.look.z, 0, -car.look.x)), at.y, at:dot(car.look))
 assert(at.y < 1.12 and at.y > 1 and at:dot(car.look) > 0.8 and at:dot(car.look) < 1 and angle(game.camera.transform.look, car.look) < 6)
 local seen, draw = {}, ui.dwriteDrawTextClipped

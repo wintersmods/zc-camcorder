@@ -161,6 +161,7 @@ end
 function M.step()
   M.now = M.now + 1 / 90
   older, shown = shown, M.t
+  M.seen = M.camera and M.camera.transform and M.camera.transform.position  -- the game uses the camera one frame later
   sim.replayCurrentFrame = math.floor(shown * 1000 / sim.replayFrameMs + 1e-6)
   script.update(1 / 90)
   if M.onFrame then M.onFrame(shown) end

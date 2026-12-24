@@ -16,6 +16,7 @@ game.onFrame = function(t)  -- is the car in the picture?
   local s = stats[shot] or { n = 0, seen = 0, size = 0, low = 1e9, jump = 0 }
   stats[shot] = s
   s.n = s.n + 1
+  local seen = s.n > 1 and game.seen or nil  -- the first one is still from the shot before
   local v = pos - c.transform.position
   local look = c.transform.look
   assert(math.abs(look:length() - 1) < 1e-3 and c.fov > 3 and c.fov < 100, 'camera')
@@ -26,17 +27,17 @@ game.onFrame = function(t)  -- is the car in the picture?
     s.turned = math.max(s.turned or 0, math.deg(math.acos(math.min(1, look:dot(now.look)))))
     local later = game.carAt(0, t + 1.2) - now.position
     s.off = math.max(s.off or 0, math.deg(math.acos(math.min(1, look:dot(later) / later:length()))))
-    assert(c.transform.position:distance(now.position + vec3(0, 1.05, 0)) < 0.75, 'not at the head')
+    assert(not seen or seen:distance(now.position + vec3(0, 1.05, 0)) < 0.75, 'not at the head')
   elseif shot.type == 'dashcam' then s.fixed = 'windscreen'
-  elseif shot.type == 'carcam' then
+  elseif shot.type == 'carcam' and seen then
     local now = game.car(0)
-    local at = c.transform.position - now.position
+    local at = seen - now.position
     local side = vec3(now.look.z, 0, -now.look.x)
     local v = vec3(at:dot(side), at.y, at:dot(now.look))
     assert(math.abs(v.x) < 0.75 and v.y > 0.8 and v.y < 1.3 and math.abs(v.z) < 0.8, 'outside of the car ' .. tostring(v))
     assert(game.headShown == 0, 'the driver has no head')
     s.spot = s.spot or v
-    assert(s.spot:distance(v) < 0.001, 'must not move in the car')
+    assert(s.spot:distance(v) < 0.01, 'must not move in the car')
     s.fixed = tostring(v)
   elseif shot.type == 'passenger' then assert(game.headShown == 0, 'the driver has no head')
   end

@@ -209,7 +209,7 @@ function heads.camera(index, yaw)
   local push = state and state.push or vec3()
   local eyes = car.driverEyesPosition
   local neck = car.bodyTransform:transformPoint(vec3(eyes.x, eyes.y - 0.13, eyes.z - 0.12))
-  return neck + car.up * 0.19 + vec3(math.cos(yaw), 0, -math.sin(yaw)) * (0.29 * inner(car))
+  return neck + car.up * 0.19 + vec3(math.cos(yaw), 0, -math.sin(yaw)) * (0.31 * inner(car))
     - push * 0.0018, upright(car, push)
 end
 
@@ -223,7 +223,7 @@ function heads.mounted(index)
   if neck.pos:distance(car.bodyTransform:transformPoint(vec3(eyes.x, eyes.y - 0.13, eyes.z - 0.12))) > 0.4 then return end
   -- Next to the temple, on a short arm. The game draws nothing within 10 cm of the camera. From here no part of a helmet that is in the
   -- picture is that close (they are up to 0.131 m wide on each side), so it can't be cut open.
-  return neck.pos + neck.x * (0.29 * inner(car)) + neck.y * 0.19, neck.z, neck.y
+  return neck.pos + neck.x * (0.31 * inner(car)) + neck.y * 0.19 - neck.z * 0.02, neck.z, neck.y
 end
 
 return heads

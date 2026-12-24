@@ -134,6 +134,7 @@ end
 
 local function giveBackCamera()
   if grabbed then heads.release() end
+  ride = nil
   showHead(nil, false)
   if grabbed then grabbed:dispose() grabbed = nil end
   if before then
@@ -141,6 +142,22 @@ local function giveBackCamera()
     ac.setCurrentCamera(before.mode)
     before = nil
   end
+end
+
+local ride  -- the car that the camera is in, and where it was
+
+--- The game uses the camera one frame after it gets it, when the car has moved on. This puts a camera in a car where it will be by then.
+local function goAlong(index, pos)
+  local car = ac.getCar(index)
+  local dt = math.max(ac.getSim().dt, 0.001)
+  local now, step, usual = car.position:clone(), car.velocity * dt, dt
+  if ride and ride.index == index then
+    usual = ride.dt + (dt - ride.dt) * 0.1  -- one slow frame says nothing about the next one
+    local moved = now - ride.pos
+    if moved:length() < step:length() * 2 + 0.1 then step = moved end  -- else the replay has jumped
+  end
+  ride = { index = index, pos = now, dt = usual }
+  return pos + step * (usual / dt)
 end
 
 local function pointCamera(shot, t)
@@ -154,6 +171,7 @@ local function pointCamera(shot, t)
     and (not shot.mount.helmet or shot.type == 'helmet' and heads.mounted(shot.mount.car) ~= nil))
   ac.forceDetailedCarLOD(clip.world.main)
   local pos, look, up, fov, blur = shots.camera(shot, t)
+  if shot.mount then pos = goAlong(shot.mount.car, pos) else ride = nil end
   grabbed.transform.position, grabbed.transform.look, grabbed.transform.up = pos, look, up
   grabbed.fov, grabbed.ownShare = fov, 1
   return blur
@@ -404,7 +422,7 @@ local function film(settings)
     end
     showHead(me.seat and me.seat.car, cockpit and not me.seat.helmet)
     if me.target then ac.forceDetailedCarLOD(me.target.index) end
-    grabbed.transform.position, grabbed.transform.look, grabbed.transform.up = eye, cameraman.direction(yaw, pitch), me:up()
+    grabbed.transform.position, grabbed.transform.look, grabbed.transform.up = me.seat and goAlong(me.seat.car, eye) or eye, cameraman.direction(yaw, pitch), me:up()
     grabbed.fov, grabbed.ownShare = math.deg(fov), 1
     filming.seconds = samples and #samples > 0 and clock.t - samples[1].t or nil
     filming.locked = filming.follow and me.locked
