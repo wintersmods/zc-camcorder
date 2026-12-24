@@ -63,6 +63,7 @@ function M.driver(index)
     transformPoint = function(_, v) local e = car(index).driverEyesPosition return car(index).bodyTransform:transformPoint(vec3(e.x, e.y - 0.13, e.z - 0.12)) + world(nil, v) end,
     inverse = function()
     return { transformVector = function(_, v) local x, y, z = axes() return vec3(v:dot(x), v:dot(y), v:dot(z)) end } end } end } end
+  function neck.space(v) return world(nil, v) end
   function neck.world() local x, y, z = axes() return x * neck.look.x + y * neck.look.y + z * neck.look.z end
   return node
 end
@@ -83,7 +84,15 @@ ac = setmetatable({ getSim = function() return sim end, getCar = car, dirname = 
   worldCoordinateToTrackProgress = function(p) return p.z / 0.8 / 5000 end, trackProgressToWorldCoordinate = function(v) return road(v * 5000) end,
   getTrackCoordinatesDeg = function(p) assert(p) return vec2(35.4 + p.z / 111320, 138.8 + p.x / 90000) end,
   overrideCameraClipPlanes = function(near) M.near = near sim.cameraClipNear = not M.stuckNear and near or 0.1 end,
-  updateDriverModel = function() end, disableNeckFXDriverModelMovement = function(v) M.neckFX = not v end,
+  updateDriverModel = function(i)  -- the game poses the neck, which moves with the forces
+    local neck = M.necks[i] or M.driver(i) and M.necks[i]
+    local a, b = math.sin(M.now * 5) * 0.07, math.sin(M.now * 3.1) * 0.06
+    neck.look = vec3(math.sin(a), math.cos(a) * math.cos(b), math.cos(a) * math.sin(b)):normalize()
+    neck.side = vec3(math.cos(a), -math.sin(a) * math.cos(b), -math.sin(a) * math.sin(b)):normalize()
+    neck.up = vec3(0, -math.sin(b), math.cos(b))
+    neck.position = vec3(math.sin(M.now * 4) * 0.03, 0, 0)
+    neck.posed = neck.look:clone()
+  end, disableNeckFXDriverModelMovement = function(v) M.neckFX = not v end,
   findNodes = function(what) if what ~= 'trackRoot:yes' then return M.driver(tonumber(what:match('carRoot:(%d+)'))) end return { raycast = function(_, r)  -- the walls, checked in steps
     for i = 1, math.floor(r.l * 2) do
       local p = r.p + r.d * (i / 2)

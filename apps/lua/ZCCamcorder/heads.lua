@@ -112,7 +112,13 @@ local function turnLike(v, a, b)
   return v * c + vec3(axis.y * v.z - axis.z * v.y, axis.z * v.x - axis.x * v.z, axis.x * v.y - axis.y * v.x) * s + axis * (axis:dot(v) * (1 - c))
 end
 
-local function turnModel(index, car, state)
+--- The car leans, the head only part of the way, and it leans with the forces.
+local function upright(car, push) return (car.up * 0.6 + vec3(0, 0.4, 0) - push * 0.005):normalize() end
+
+--- How far v goes along each axis of a pose.
+local function along(v, pose) return vec3(v:dot(pose.side), v:dot(pose.up), v:dot(pose.look)) end
+
+local function turnModel(index, car, state, dt)
   if state.neck == nil then
     local node = ac.findNodes('carRoot:' .. index):findNodes('DRIVER:RIG_Nek')
     state.neck = node:size() > 0 and { transform = node:getTransformationRaw(), parent = node:getParent() } or false
@@ -123,13 +129,30 @@ local function turnModel(index, car, state)
   local now = neck.transform
   -- If the game has not posed the neck since the last time, start from what it was
   if not neck.written or neck.written:distance(now.look) > 1e-4 then
-    neck.base = { look = now.look:clone(), up = now.up:clone(), side = now.side:clone() }
+    neck.base = { look = now.look:clone(), up = now.up:clone(), side = now.side:clone(), position = now.position:clone() }
+  end
+  -- The game moves the neck with the forces, in steps. This follows it smoothly.
+  local rest, soft = neck.rest, 1 - math.exp(-dt / 0.12)
+  if not rest then
+    rest = { look = neck.base.look:clone(), up = neck.base.up:clone(), side = neck.base.side:clone(), position = neck.base.position:clone() }
+    neck.rest = rest
+  end
+  for key, v in pairs(neck.base) do
+    rest[key] = rest[key] + (v - rest[key]) * soft
+    if key ~= 'position' then rest[key] = rest[key]:normalize() end
   end
   local toParent = neck.parent:getWorldTransformationRaw():inverse()
-  local from = toParent:transformVector(car.look):normalize()
+  local function inside(v) return toParent:transformVector(v):normalize() end
+  local from, top = inside(car.look), inside(car.up)
+  -- What is ahead and up for this neck when nothing moves it. It changes too slowly to see: a camera on the helmet can't turn on its own
+  local slow = 1 - math.exp(-dt / 4)
+  local a, b = along(from, rest), along(top, rest)
+  neck.ahead, neck.top = neck.ahead and neck.ahead + (a - neck.ahead) * slow or a, neck.top and neck.top + (b - neck.top) * slow or b
   -- The neck does most of it, the rest is left to the eyes
-  local to = toParent:transformVector(direction(heading(car.look) + state.yaw * 0.85, slope(car.look) + state.pitch * 0.7)):normalize()
-  now.look, now.up, now.side = turnLike(neck.base.look, from, to), turnLike(neck.base.up, from, to), turnLike(neck.base.side, from, to)
+  local to = inside(direction(heading(car.look) + state.yaw * 0.85, slope(car.look) + state.pitch * 0.7))
+  local leaning = inside(upright(car, state.push))
+  for _, key in ipairs({ 'look', 'up', 'side' }) do now[key] = turnLike(turnLike(rest[key], from, to), top, leaning) end
+  now.position = rest.position
   neck.written = now.look:clone()
 end
 
@@ -150,7 +173,7 @@ function heads.update(dt, eye, main, paths, t, models)
     local i, car = near[n].index, near[n].car
     local state = updateState(i, car, dt, paths and paths[i], t)
     if models and enabled then
-      local ok, problem = pcall(turnModel, i, car, state)
+      local ok, problem = pcall(turnModel, i, car, state, dt)
       if not ok then
         enabled = false
         ac.log('Turning the heads of the drivers does not work here: ' .. tostring(problem))
@@ -165,6 +188,7 @@ function heads.release()
     local neck = state.neck
     if neck and neck.base and neck.written and neck.written:distance(neck.transform.look) < 1e-4 then
       neck.transform.look, neck.transform.up, neck.transform.side = neck.base.look, neck.base.up, neck.base.side
+      neck.transform.position = neck.base.position
     end
   end
   states = {}
@@ -182,9 +206,6 @@ end
 --- 1 or -1: which way along the car's x axis the passenger is. The camera is on that side of the helmet.
 local function inner(car) return car.driverEyesPosition.x > 0 and -1 or 1 end
 
---- The car leans, the head only part of the way, and it leans with the forces.
-local function upright(car, push) return (car.up * 0.6 + vec3(0, 0.4, 0) - push * 0.005):normalize() end
-
 --- Where a camera on the helmet is when the head points this way, and which way is up for it.
 function heads.camera(index, yaw)
   local car, state = ac.getCar(index), states[index]
@@ -195,7 +216,8 @@ function heads.camera(index, yaw)
     - push * 0.0018, upright(car, push)
 end
 
---- The camera on the helmet of the driver model, so that the edge of the helmet is in the picture: position, yaw, pitch and up.
+--- The camera on the helmet of the driver model, so that the edge of the helmet is in the picture: position, look and up. It is
+--- fixed to the neck bone and gets everything from it, so it makes every movement of the head.
 --- nil if the model does not turn its head, then the head has to stay hidden.
 function heads.mounted(index)
   local car, state = ac.getCar(index), states[index]
@@ -206,10 +228,11 @@ function heads.mounted(index)
   local eyes = car.driverEyesPosition
   if pos:distance(car.bodyTransform:transformPoint(vec3(eyes.x, eyes.y - 0.13, eyes.z - 0.12))) > 0.4 then return end
   local side, up, look = world:transformVector(now.side):normalize(), world:transformVector(now.up):normalize(), world:transformVector(now.look):normalize()
-  if side:dot(car.bodyTransform:transformVector(vec3(inner(car), 0, 0))) < 0 then side = side * -1 end
+  local function out(v) return (side * v.x + up * v.y + look * v.z):normalize() end
+  local way = side:dot(car.bodyTransform:transformVector(vec3(inner(car), 0, 0))) < 0 and -1 or 1
   -- All driver models have the same skeleton. Their helmets are up to 0.131 m wide on each side, and this is next to the temple, on a
   -- short mount.
-  return pos + side * 0.19 + up * 0.194 - look * 0.008, heading(car.look) + state.yaw * 0.85, slope(car.look) + state.pitch * 0.7, upright(car, state.push)
+  return pos + side * (0.19 * way) + up * 0.194 - look * 0.008, out(neck.ahead), out(neck.top)
 end
 
 return heads

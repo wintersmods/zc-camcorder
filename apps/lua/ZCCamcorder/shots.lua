@@ -280,8 +280,12 @@ function shots.camera(shot, t)
   if shot.type == 'helmet' then
     local n, speed = operator.noise, math.min(1, car.velocity:length() / 40)
     local yaw, pitch = heads.look(shot.mount.car)
-    local pos, modelYaw, modelPitch, up = heads.mounted(shot.mount.car)
-    if pos then yaw, pitch = modelYaw, modelPitch else pos, up = heads.camera(shot.mount.car, yaw) end
+    local pos, look, up = heads.mounted(shot.mount.car)
+    if pos then
+      local buzz = vec3(n(shot.seed + 1, t * 11), n(shot.seed + 3, t * 12), n(shot.seed + 4, t * 10)) * 0.003 * speed
+      return pos, (look + buzz):normalize(), up, shot.fov, 0
+    end
+    pos, up = heads.camera(shot.mount.car, yaw)
     yaw = yaw + n(shot.seed, t * 1.7) * 0.004 + n(shot.seed + 1, t * 11) * 0.005 * speed
     pitch = pitch - 0.03 + n(shot.seed + 2, t * 1.9) * 0.004 + n(shot.seed + 3, t * 12) * 0.006 * speed
     return pos, vec3(math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch)), up, shot.fov, 0

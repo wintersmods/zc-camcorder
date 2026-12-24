@@ -2,7 +2,7 @@
 
 Turns an Assetto Corsa replay into a finished video that looks like a mate filmed it.
 
-**Early version (0.6.1).** It records and saves videos with sound on my PC, but I'm still trying things out, so expect some rough edges.
+**Early version (0.6.2).** It records and saves videos with sound on my PC, but I'm still trying things out, so expect some rough edges.
 
 ## What it does
 

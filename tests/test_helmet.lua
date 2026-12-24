@@ -24,17 +24,31 @@ for _, spline in ipairs({ false, true }) do
   -- pausing the replay pauses the recording
   local before = director.endless()
   game.sim.replayPlaybackRate = 0 steps(5) assert(director.endless() - before < 0.4) game.sim.replayPlaybackRate = 1 steps(2)
-  local length = director.endless()
   -- next to the temple, on the passenger's side, and pointing where the helmet points
   local car = game.car(0)
   local e, at = car.driverEyesPosition, game.camera.transform.position - car.position
   local neck, look = game.necks[0].world(), game.camera.transform.look
-  local side = vec3(look.z, 0, -look.x):normalize()
-  local off = (at - (car.bodyTransform:transformPoint(vec3(e.x, e.y - 0.13, e.z - 0.12)) - car.position)):dot(side) * (e.x > 0 and -1 or 1)
+  local bone = game.necks[0]
+  local function base() local c = game.car(0) return c.bodyTransform:transformPoint(vec3(e.x, e.y - 0.13, e.z - 0.12)) + bone.space(bone.position) end
+  local off = (game.camera.transform.position - base()):dot(bone.space(bone.side)) * (e.x > 0 and -1 or 1)
+  -- the camera makes every movement of the head, as if it was one piece
+  local first, moved, swayed = nil, 0, 0
+  for _ = 1, 90 * 8 do
+    game.step()
+    local v, look = game.camera.transform.position - base(), game.camera.transform.look
+    local now = {}
+    for i, axis in ipairs({ bone.side, bone.up, bone.look }) do now[i], now[i + 3] = v:dot(bone.space(axis)), look:dot(bone.space(axis)) end
+    first = first or now
+    for i = 1, 6 do moved = math.max(moved, math.abs(now[i] - first[i])) end
+    swayed = math.max(swayed, angle(bone.world(), game.car(0).look))
+  end
+  print('moves against the helmet', moved, 'while the head turned', swayed)
+  assert(moved < 0.03)
   print('beside the head', off, 'away from the helmet', angle(neck, look))
-  assert(math.abs(off - 0.19) < 0.01 and angle(neck, look) < 4 and game.headShown == 0 and game.near == 0.03)
+  assert(math.abs(off - 0.19) < 0.01 and angle(neck, look) < 9 and game.headShown == 0 and game.near == 0.03)
   game.stuckNear, game.sim.cameraClipNear = true, 0.1 steps(0.1) assert(game.headShown == nil, 'would be cut open')
   game.stuckNear, game.sim.cameraClipNear = nil, 0.03 steps(0.1) assert(game.headShown == 0)
+  local length = director.endless()
   if stops then game.keys.Return = true game.step() game.keys.Return = nil else game.press(2400, 1400) end stops = not stops finish()
   assert(game.near == nil, 'near plane not put back')
   local m = director.message()

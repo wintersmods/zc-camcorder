@@ -62,7 +62,7 @@ local function run(click, limit)
   repeat game.step() n = n + 1 until n > 5 and not director.busy() or n > limit * 90
   assert(n <= limit * 90, 'took too long')
   assert(game.headShown == nil and game.neckFX, 'head not put back')
-  for _, n in pairs(game.necks) do assert(n.look:distance(vec3(0, 1, 0)) < 1e-3, 'neck not put back') end
+  for _, n in pairs(game.necks) do assert(n.look:distance(n.posed or vec3(0, 1, 0)) < 1e-3, 'neck not put back') end
   assert(game.camera == nil, 'camera not given back') assert(game.sim.cameraMode == 1, 'camera mode not put back')
   return n / 90
 end
