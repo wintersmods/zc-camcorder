@@ -319,7 +319,7 @@ local function film(settings)
     if take then takes[#takes + 1] = take tell('Take ' .. #takes .. ' kept') else tell('Too short, not kept') end
   end
   cameraman.resetInput()
-  filming = { me = me, wheel = 0 }
+  filming = { me = me, wheel = 0, follow = settings.follow }
   director.picture = canvas
   while true do
     local now = os.preciseClock()
@@ -329,7 +329,11 @@ local function film(settings)
     local input = cameraman.input(wheel)
     me.low = input.low and not me.low or not input.low and me.low
     if input.ride and not samples then me:ride() end
-    me:update(input, dt, settings.follow and 0.85 or 0)
+    if input.lock then
+      filming.follow = not filming.follow
+      tell(filming.follow and 'Locks on to cars' or 'Lock-on is off, you aim')
+    end
+    me:update(input, dt, filming.follow and 0.85 or 0)
     if samples and not me:note(samples, clock.t) then endTake() end
     if input.record then
       if samples then endTake() else samples = {} me:note(samples, clock.t) end
@@ -361,6 +365,7 @@ local function film(settings)
     grabbed.transform.position, grabbed.transform.look, grabbed.transform.up = eye, cameraman.direction(yaw, pitch), vec3(0, 1, 0)
     grabbed.fov, grabbed.ownShare = math.deg(fov), 1
     filming.seconds = samples and #samples > 0 and clock.t - samples[1].t or nil
+    filming.locked = filming.follow and me.locked
     filming.note = now - noteTime < 2.5 and note or nil
     filming.zoom, filming.takes = me:zoom(), #takes
     coroutine.yield()

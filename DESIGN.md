@@ -16,7 +16,7 @@ If recording doesn't work on a PC, the clip can still be played on screen and re
 
 ## Be the cameraman (`cameraman.lua`)
 
-The player walks around in the replay, or rides along in a car, and films with mouse and keyboard or a gamepad. The app adds the weight of the hands, their shaking, the slow zoom and the search for focus. "Help me aim" follows the car nearest to the middle of the picture.
+The player walks around in the replay, or rides along in a car, and films with mouse and keyboard or a gamepad. The app adds the weight of the hands, their shaking, the slow zoom and the search for focus. "Lock on" follows the car nearest to the middle of the picture.
 
 A take is the movement of the camera, not a video. Takes of the same part of the replay are cut together, changing every few seconds, and the result is played and recorded like a clip. So takes can be removed, cut differently or given another look without filming again.
 

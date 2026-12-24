@@ -53,6 +53,14 @@ assert(#director.takes() == 1 and f.note == 'Take 1 kept', f.note)
 local one = director.takes()[1]
 assert(math.abs(one.to - one.from - 8.1) < 0.2, one.to - one.from)
 
+-- With the lock off, a passing car must not move the aim
+press('F') assert(f.follow == false and game.settings.follow == false, 'lock off')
+press('Left') press('Left')
+local v2 = game.car(0).position - me:eye()
+me.wantYaw = math.atan2(v2.x, v2.z) steps(1.5)
+local still = me.wantYaw steps(5) assert(me.wantYaw == still, 'something steers with the lock off')
+press('F') assert(f.follow and game.settings.follow, 'lock on again')
+
 -- 2. The same part from the passenger seat, and 3. out of the window
 press('E') assert(me.seat and me.seat.inside and game.sim.cameraMode == 0)
 press('R') assert(math.abs(game.t - one.from + 1.6) < 0.3, 'back to the take') steps(2)

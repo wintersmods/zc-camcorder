@@ -2,7 +2,7 @@
 
 Turns an Assetto Corsa replay into a finished video that looks like a mate filmed it.
 
-**Early version (0.3.2).** It records and saves videos with sound on my PC, but I'm still trying things out, so expect some rough edges.
+**Early version (0.3.3).** It records and saves videos with sound on my PC, but I'm still trying things out, so expect some rough edges.
 
 ## What it does
 
@@ -34,13 +34,14 @@ Copy the `apps` folder into your `assettocorsa` folder. Open a replay, let it pl
 | Aim | Mouse | Right stick |
 | Zoom | Wheel | Triggers |
 | Walk, run | WASD, Shift | Left stick, press it |
+| Lock on to cars, on or off | F | RB |
 | Get down low | C | B |
 | Passenger seat, out of the window, on foot | E | X |
 | Back to the last take | R | Y |
 | 5 seconds back or forward | Left, Right | D-pad |
 | Done | Enter | Start |
 
-**Help me aim** makes the camera follow the car you're pointing at. Turn it off to do it all yourself.
+**Lock on** makes the camera follow the car you're pointing at. Switch it off, before or while filming, and nothing steers the shot but you.
 
 ## If something is wrong
 

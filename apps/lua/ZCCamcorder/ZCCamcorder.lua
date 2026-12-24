@@ -39,6 +39,7 @@ local function viewfinder(f, x, y, w, h)
   ui.captureMouse(true)
   ui.captureKeyboard(true)
   f.wheel = f.wheel + ui.mouseWheel()
+  settings.follow = f.follow  -- can be switched while filming
   local unit = math.min(w, h)
   local text, edge = unit * 0.045, unit * 0.05
   local red = rgbm(1, 0.15, 0.1, 1)
@@ -49,6 +50,8 @@ local function viewfinder(f, x, y, w, h)
     look.label(f.takes == 0 and 'STBY' or string.format('STBY  %d take%s', f.takes, f.takes == 1 and '' or 's'), text, x + edge, y + edge, w * 0.5, text * 1.2, ui.Alignment.Start, look.text, true)
   end
   if f.note then look.label(f.note, text, x, y + h * 0.8, w, text * 1.4, ui.Alignment.Center, look.text, true) end
+  look.label(not f.follow and 'LOCK OFF' or f.locked and 'LOCKED ON' or 'LOCK ON', text * 0.7, x + w * 0.5, y + edge + text * 1.1, w * 0.5 - edge, text,
+    ui.Alignment.End, f.locked and look.on or look.text, true)
   local length = unit * 0.3  -- zoom
   local left, top = x + w - edge - length, y + edge + text * 0.4
   ui.drawRectFilled(vec2(left, top), vec2(left + length, top + text * 0.3), rgbm(1, 1, 1, 0.35))
@@ -73,8 +76,8 @@ ui.onExclusiveHUD(function(mode)
   end
   local gap = bar * 0.15
   if filming then
-    local help = 'Click: record    Mouse: aim    Wheel: zoom    WASD: walk    Shift: run    C: down low    E: car    Left/Right: 5 s    R: back to the last take    Enter: done'
-    look.label(help, math.min(bar * 0.34, size.x / 95), 0, size.y - bar, size.x, bar, ui.Alignment.Center, look.text)
+    local help = 'Click: record    Mouse: aim    Wheel: zoom    WASD: walk    Shift: run    C: down low    F: lock on/off    E: car    Left/Right: 5 s    R: back to the last take    Enter: done'
+    look.label(help, math.min(bar * 0.34, size.x / 105), 0, size.y - bar, size.x, bar, ui.Alignment.Center, look.text)
     return true
   end
   local x, y, w, h = gap, size.y - bar + gap, size.x - bar * 3 - gap * 3, bar - gap * 2
@@ -94,7 +97,7 @@ local function homePage(x, y, w, h, gap)
   y = y + row * 1.5 + gap
   local part = (w - gap) * 0.62
   if button('film', 'Be the cameraman', x, y, part, row, true) then director.film(current()) end
-  if button('follow', 'Help me aim', x + part + gap, y, w - part - gap, row, settings.follow) then settings.follow = not settings.follow end
+  if button('follow', settings.follow and 'Lock on: on' or 'Lock on: off', x + part + gap, y, w - part - gap, row, settings.follow) then settings.follow = not settings.follow end
   y = y + row + gap
 
   local message = director.message()

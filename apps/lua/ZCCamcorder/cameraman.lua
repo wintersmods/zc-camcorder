@@ -42,7 +42,7 @@ function cameraman.input(wheel)
     turn = stick(X.RightThumbX), tilt = stick(X.RightThumbY),
     zoom = ac.getGamepadAxisValue(0, X.RightTrigger) - ac.getGamepadAxisValue(0, X.LeftTrigger), wheel = wheel,
     record = pressed('record', key(K.LeftButton) or key(K.Space) or pad(B.A)),
-    low = both('low', K.C, B.B), ride = both('ride', K.E, B.X), again = both('again', K.R, B.Y),
+    low = both('low', K.C, B.B), lock = both('lock', K.F, B.RightShoulder), ride = both('ride', K.E, B.X), again = both('again', K.R, B.Y),
     back = both('back', K.Left, B.DPadLeft), forward = both('forward', K.Right, B.DPadRight), done = both('done', K.Return, B.Start)
   }
 end
@@ -139,6 +139,7 @@ function cameraman:update(input, dt, follow)
   local target, off = aimedAt(self, eye)
   local help = 0
   if target and off < math.max(0.12, self.fov * 0.9) then help = follow * limit((math.max(0.12, self.fov * 0.9) - off) / 0.1, 0, 1) end
+  self.locked = help > 0.5
   local moveYaw, movePitch = 0, 0
   if self.seat then
     local heading, slope = angles(ac.getCar(self.seat.car).look)
