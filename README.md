@@ -10,11 +10,11 @@ Turns an Assetto Corsa replay into a finished video that looks like a mate filme
 
 **Be the cameraman** puts the camera in your hands. Walk around in the replay or ride along in a car, and film with the mouse and keyboard or a gamepad. Film the same run a few times from different spots and it cuts your takes together.
 
-**Record the helmet cam** is one long shot from the driver's helmet, with no cuts, for a full run. It records from where the replay is until you press **Stop and save** or Enter, or for 1, 3 or 10 minutes if you pick a length. If you pause the replay, the recording waits too. The camera is stuck to the side of the helmet, so you see the edge of it, and the picture looks like it came from one of those tiny helmet cams: wide lens, dark and soft corners, colour fringes, noise and shake.
+**Record helmet cam** is one long shot from the driver's helmet, with no cuts, for a full run. It records from where the replay is until you press **Stop and save** or Enter, or for 1, 3 or 10 minutes if you pick a length. If you pause the replay, the recording waits too. The camera is stuck to the side of the helmet, so you might see a bit of its edge, and the picture looks like it came from one of those tiny helmet cams: wide lens, dark and soft corners, colour fringes, noise and shake.
 
-**Record the dash cam** does the same from a camera stuck to the windscreen, and the video looks like it came off a real dash cam: wide lens, 30 fps, squeezed picture, and the date, time, speed and GPS position along the bottom. Pick **Dash cam** for Make my clip to get only the best moments that way.
+**Record dash cam** does the same from a camera stuck to the windscreen, and the video looks like it came off a real dash cam: wide lens, 30 fps, squeezed picture, and the date, time, speed and GPS position along the bottom. Pick **Dash cam** for Make my clip to get only the best moments that way.
 
-The drivers turn their heads by themselves. In a drift they look where the car is going, and on grip they look further along the line. You see it in the helmet cam, and on the driver from the other cameras.
+The drivers turn their heads by themselves. In a drift they look where the car is going, and on grip they look further along the line. You see it in the helmet cam, and on the driver from the other cameras. Switch **Heads turn** off if you don't want it.
 
 - 15, 30 or 60 seconds for Make my clip
 - Pick the cameras for Make my clip: all of them, only the helmet cam, the helmet cam swapping with cameras fixed inside the car, or only the dash cam
@@ -32,6 +32,8 @@ The drivers turn their heads by themselves. In a drift they look where the car i
 ## Install
 
 Copy the `apps` folder into your `assettocorsa` folder. Open a replay, let it play at normal speed, and open **ZC Camcorder** from the app bar on the right. Videos go to `Videos\ZC Camcorder`.
+
+To update, close the game and copy the new `apps` folder over the old one.
 
 ## Filming by hand
 
