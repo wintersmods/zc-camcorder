@@ -25,3 +25,9 @@ A take is the movement of the camera, not a video. Takes of the same part of the
 Works out where each driver looks. The angle between where the car points and where it goes says how much it is drifting. In a drift the driver looks to where the car will be in about 0.75 seconds, on grip about 1.7 seconds. That place comes from the scan of the replay, else from the racing line of the track, else from how the car is turning. The head follows like a real one, with some lean from the forces. The same movement turns the neck of the driver models, so outside cameras show it. If a driver model can't be turned, only that part is left out.
 
 Left for later: near misses with walls, picture-by-picture rendering (smoke has to be checked first).
+
+## Dash cam
+
+Fixed inside the windscreen, found with rays against the car model from low to high until the mirror or the roof is in the way. Its look is not in the list of looks, because it comes with the camera: `looks.dashcam` bends the picture like a cheap wide lens, sharpens it too much and drops detail in 8 by 8 squares. The clock starts at the time in the replay and runs with it.
+
+The screen that covers the game while recording gives no clicks to `ui` buttons, so its stop button checks the mouse itself. Enter stops it too.

@@ -55,7 +55,9 @@ function M.driver(index)
   local function axes() local c = car(index) return vec3(c.look.z, 0, -c.look.x), c.look, c.up end
   local node = { size = function() return 1 end, getTransformationRaw = function() return neck end }
   function node:findNodes(name) assert(name == 'DRIVER:RIG_Nek') return self end
-  function node:raycast(r) return M.blocked and M.blocked(r) or -1 end
+  function node:raycast(r, a, b, c, d, culling)
+    if culling == -1 then return M.screen and M.screen(r) or -1 end  -- looking for the windscreen
+    return M.blocked and M.blocked(r) or -1 end
   function node:getParent() return { getWorldTransformationRaw = function() return { inverse = function()
     return { transformVector = function(_, v) local x, y, z = axes() return vec3(v:dot(x), v:dot(y), v:dot(z)) end } end } end } end
   function neck.world() local x, y, z = axes() return x * neck.look.x + y * neck.look.y + z * neck.look.z end
@@ -76,6 +78,7 @@ ac = setmetatable({ getSim = function() return sim end, getCar = car, dirname = 
   grabCamera = function() M.camera = { transform = {}, dispose = function() M.camera = nil end } return M.camera end,
   hasTrackSpline = function() return M.spline == true end,
   worldCoordinateToTrackProgress = function(p) return p.z / 0.8 / 5000 end, trackProgressToWorldCoordinate = function(v) return road(v * 5000) end,
+  getTrackCoordinatesDeg = function(p) assert(p) return vec2(35.4 + p.z / 111320, 138.8 + p.x / 90000) end,
   updateDriverModel = function() end, disableNeckFXDriverModelMovement = function(v) M.neckFX = not v end,
   findNodes = function(what) if what ~= 'trackRoot:yes' then return M.driver(tonumber(what:match('carRoot:(%d+)'))) end return { raycast = function(_, r)  -- the walls, checked in steps
     for i = 1, math.floor(r.l * 2) do
@@ -90,7 +93,8 @@ physics = { raycastTrack = function(p, _, l)
   return p.y - g < l and p.y - g or -1 end }
 ui = setmetatable({ KeyIndex = setmetatable({}, { __index = function(_, k) return k end }), captureMouse = function() end, captureKeyboard = function() end,
   mouseWheel = function() assert(M.hud) local w = M.wheel M.wheel = 0 return w end, drawCircleFilled = function() end, Alignment = { Start = -1, Center = 0, End = 1 }, windowSize = function() return M.hud and vec2(W, H) or vec2(520, 560) end, getCursorY = function() return 22 end,
-  setCursor = function() end, invisibleButton = function(id) if M.click == id then M.click = nil return true end return false end,
+  setCursor = function() end, mousePos = function() return M.mouse end, windowPos = function() return vec2(0, 0) end,
+  invisibleButton = function(id) assert(not M.hud, 'buttons get no clicks here') if M.click == id then M.click = nil return true end return false end,
   itemHovered = function() return false end, itemActive = function() return false end, drawRectFilled = function() end, drawImage = function() end,
   pushDWriteFont = function() end, popDWriteFont = function() end, dwriteDrawTextClipped = function(t) M.texts[#M.texts + 1] = t end,
   onExclusiveHUD = function(f) M.exclusive = f end }, { __index = function(_, k) error('unknown ui.' .. k) end })
@@ -112,6 +116,11 @@ script = {}
 
 M.video = {}  -- what the helper has written: replay time of each picture
 local clock, last, have, saving = 0, 0, nil, 0
+M.mouse = vec2(0, 0)
+--- Clicks on the screen, at a spot in pixels.
+function M.press(x, y)
+  M.mouse = vec2(x, y) M.step() M.keys.LeftButton = true M.step() M.keys.LeftButton = nil M.step()
+end
 M.helperWorks = true
 local function helper()
   if M.launches == 0 or not M.helperWorks then return end
@@ -123,7 +132,7 @@ local function helper()
       if control.published ~= last then have, last = byHandle[control.texture[(control.published - 1) % 4]].t, control.published end
       if have then
         clock = clock + 1 / 90
-        while #M.video < clock * 60 do M.video[#M.video + 1] = have end
+        while #M.video < clock * control.fps do M.video[#M.video + 1] = have end
         control.frames = #M.video
       end
     end

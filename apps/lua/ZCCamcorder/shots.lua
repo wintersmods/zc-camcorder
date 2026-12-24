@@ -5,7 +5,7 @@ local heads = require('heads')
 
 local shots = {}
 
-shots.names = { roadside = 'From the roadside', guardrail = 'Low by the guardrail', chase = 'From the chase car', passenger = 'Passenger seat', helmet = 'Helmet cam', carcam = 'Camera in the car' }
+shots.names = { roadside = 'From the roadside', guardrail = 'Low by the guardrail', chase = 'From the chase car', passenger = 'Passenger seat', helmet = 'Helmet cam', carcam = 'Camera in the car', dashcam = 'Dash cam' }
 local ORDER = { 'roadside', 'chase', 'guardrail', 'helmet', 'passenger' }
 local INSIDE = { 'helmet', 'carcam', 'passenger' }
 local UP = vec3(0, 1, 0)
@@ -13,11 +13,11 @@ local UP = vec3(0, 1, 0)
 local function random(seed) local s = math.sin(seed * 12.9898 + 4.1) * 43758.5453 return s - math.floor(s) end
 
 --- Cuts each moment into shots of about 2.5 to 5 seconds, with a different camera each time.
---- cameras: 'mixed', 'helmet' (each moment is one shot from the helmet) or 'incar' (helmet and cameras fixed in the car).
+--- cameras: 'mixed', 'helmet' or 'dashcam' (each moment is one shot from there) or 'incar' (helmet and cameras fixed in the car).
 function shots.split(moments, seed, cameras)
-  local only = cameras == 'helmet' and 'helmet'
+  local only = (cameras == 'helmet' or cameras == 'dashcam') and cameras
   local inside = cameras == 'incar'
-  local list = { inside = inside }
+  local list = { inside = inside, fixed = cameras == 'dashcam' }  -- a dash cam has no other angle
   local turn = math.floor(random(seed) * 2) * 2  -- starts with the roadside or the guardrail
   for m, moment in ipairs(moments) do
     local length = moment.to - moment.from
@@ -174,9 +174,9 @@ local function fromPassenger(world, shot)
   shot.fov = world.aspect < 1 and 72 or 58
 end
 
---- One long shot from the driver's helmet.
-function shots.helmet(world, seed)
-  local shot = { type = 'helmet', seed = seed }
+--- One long shot of a type that doesn't need a scan: 'helmet' or 'dashcam'.
+function shots.long(type, world, seed)
+  local shot = { type = type, seed = seed }
   shots.prepare(world, shot)
   return shot
 end
@@ -215,6 +215,24 @@ local function fromCar(world, shot)
   shot.fov = world.aspect < 1 and best.fov + 14 or best.fov
 end
 
+--- Stuck to the inside of the windscreen, next to the mirror.
+local function fromWindscreen(world, shot)
+  local car = ac.getCar(world.main)
+  local eyes, body = car.driverEyesPosition, car.bodyTransform
+  local model = ac.findNodes('carRoot:' .. world.main)
+  local x = eyes.x > 0 and -0.1 or 0.1
+  local z, y = 0.55, eyes.y + 0.06  -- if there is no windscreen
+  local below
+  for i = 0, 4 do  -- from low to high, until the mirror or the roof is in the way
+    local height = eyes.y - 0.06 + i * 0.05
+    local distance = model:raycast(render.createRay(body:transformPoint(vec3(x, height, eyes.z)), body:transformVector(vec3(0, 0, 1)), 1.6), nil, nil, nil, nil, -1)
+    if distance < 0.25 or below and distance < below - 0.22 then break end
+    below, y, z = distance, height, math.min(distance - 0.07, 1.1)
+  end
+  shot.mount = { car = world.main, inside = true, offset = vec3(x, y, eyes.z + z), look = vec3(0, -0.07, 1):normalize() }
+  shot.fov = world.aspect < 1 and 92 or 72
+end
+
 --- Finds the camera for a shot. Call from a coroutine: pause() is called now and then, as this can take a while.
 --- world: track (scene), paths (by car index), main (car index), aspect
 function shots.prepare(world, shot, pause)
@@ -225,7 +243,7 @@ function shots.prepare(world, shot, pause)
     if eye then return fromPlace(world, shot, eye) end
     shot.asked, shot.type = shot.type, 'chase'  -- nowhere good to stand
   end
-  if shot.type == 'helmet' then fromHelmet(world, shot) elseif shot.type == 'carcam' then fromCar(world, shot) elseif shot.type == 'passenger' then fromPassenger(world, shot) else fromChase(world, shot) end
+  if shot.type == 'helmet' then fromHelmet(world, shot) elseif shot.type == 'carcam' then fromCar(world, shot) elseif shot.type == 'dashcam' then fromWindscreen(world, shot) elseif shot.type == 'passenger' then fromPassenger(world, shot) else fromChase(world, shot) end
 end
 
 --- Position, direction, up, field of view and blur for the camera now.
@@ -249,7 +267,7 @@ function shots.camera(shot, t)
       + vec3(n(shot.seed + 3, t * 6), n(shot.seed + 4, t * 7), n(shot.seed + 5, t * 6)) * 0.004
     return body:transformPoint(offset), (ahead * (1 - glance) + driver * glance + shake):normalize(), car.up, shot.fov, 0
   end
-  if shot.type == 'carcam' then  -- fixed, it only shakes with the car
+  if shot.type == 'carcam' or shot.type == 'dashcam' then  -- fixed, it only shakes with the car
     local n, speed = operator.noise, math.min(1, car.velocity:length() / 40)
     local shake = vec3(n(shot.seed, t * 13), n(shot.seed + 1, t * 15), n(shot.seed + 2, t * 14)) * 0.003 * speed
     return car.bodyTransform:transformPoint(shot.mount.offset), (car.bodyTransform:transformVector(shot.mount.look) + shake):normalize(), car.up, shot.fov, 0

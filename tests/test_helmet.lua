@@ -25,7 +25,7 @@ for _, spline in ipairs({ false, true }) do
   local before = director.endless()
   game.sim.replayPlaybackRate = 0 steps(5) assert(director.endless() - before < 0.4) game.sim.replayPlaybackRate = 1 steps(2)
   local length = director.endless()
-  game.click = '##stopHud' game.step() finish()
+  if stops then game.keys.Return = true game.step() game.keys.Return = nil else game.press(2400, 1400) end stops = not stops finish()
   local m = director.message()
   assert(m.file, m.text) print(m.text, length)
   assert(math.abs(#game.video / 60 - length) < 0.3, #game.video / 60)
@@ -35,4 +35,24 @@ end
 -- the end of the replay ends and saves it
 game.t = 80 game.step() game.click = '##helmet' game.step() steps(12) finish()
 assert(director.message().file and #game.video / 60 > 7, #game.video / 60)
+-- the dash cam: fixed behind the windscreen, not behind the mirror, for a set time
+game.t = 25
+game.screen = function(r)  -- a sloping windscreen, with a mirror in front of it above 1.1 m
+  local y = r.p.y - game.car(0).position.y
+  return y > 1.12 and 0.35 or 1.1 - (y - 0.95) * 1.5
+end
+game.settings.run = 60 game.texts = {}
+game.step() game.click = '##dashcam' game.step() steps(5)
+local car = game.car(0)
+local at = game.camera.transform.position - car.position
+print('dash cam at', at:dot(vec3(car.look.z, 0, -car.look.x)), at.y, at:dot(car.look))
+assert(at.y < 1.12 and at.y > 1 and at:dot(car.look) > 0.8 and at:dot(car.look) < 1 and angle(game.camera.transform.look, car.look) < 6)
+local seen, draw = {}, ui.dwriteDrawTextClipped
+ui.dwriteDrawTextClipped = function(t) seen[#seen + 1] = t end
+game.step() ui.dwriteDrawTextClipped = draw
+local texts = table.concat(seen, '|') print(texts)
+assert(texts:find('KM/H') and texts:find('N35%.') and texts:find('E138%.') and texts:find('ZC DASHCAM'))
+assert(game.control.fps == 30)
+for _ = 1, 90 * 62 do game.step() end finish()
+assert(math.abs(#game.video / 30 - 60) < 0.4, #game.video / 30)
 print('all passed')

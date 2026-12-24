@@ -5,11 +5,11 @@ local looks = require('looks')
 local shots = require('shots')
 local director = require('director')
 
-local settings = ac.storage({ seconds = 30, vertical = false, look = 'tape', date = true, tag = true, microphone = true, save = true, follow = true, cameras = 'mixed', heads = true })
+local settings = ac.storage({ seconds = 30, vertical = false, look = 'tape', date = true, tag = true, microphone = true, save = true, follow = true, cameras = 'mixed', heads = true, run = 0 })
 
 local function current()  -- a copy, so that nothing changes while a clip is being made
   return { seconds = settings.seconds, vertical = settings.vertical, look = settings.look, date = settings.date, tag = settings.tag,
-    microphone = settings.microphone, save = settings.save, follow = settings.follow, cameras = settings.cameras, heads = settings.heads }
+    microphone = settings.microphone, save = settings.save, follow = settings.follow, cameras = settings.cameras, heads = settings.heads, run = settings.run }
 end
 
 function script.update()
@@ -33,6 +33,26 @@ local function choice(id, options, value, x, y, w, h, gap)
 end
 
 -- While a clip is being made ---------------------------------------------------------------------------
+
+local held = true  -- the mouse button or Enter; what was pressed before the recording must not stop it
+
+--- Stop button at the bottom of the screen, also on the Enter key. Buttons of ui don't get clicks there, so it looks at the mouse itself.
+local function stopButton(text, x, y, w, h)
+  ui.captureMouse(true)
+  ui.captureKeyboard(true)
+  local mouse = ui.mousePos() - ui.windowPos()
+  local over = mouse.x >= x and mouse.x <= x + w and mouse.y >= y and mouse.y <= y + h
+  local click, enter = ac.isKeyDown(ui.KeyIndex.LeftButton), ac.isKeyDown(ui.KeyIndex.Return)
+  local pressed = not held and (click and over or enter)
+  held = click or enter
+  ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), over and look.onHover or look.on, h * 0.12)
+  look.label(text, math.min(h * 0.42, w / #text * 1.7), x, y, w, h, ui.Alignment.Center, look.text, true)
+  return pressed
+end
+
+local function stop()
+  if director.endless() then director.finish() else director.stop() end
+end
 
 --- Drawn over the picture on screen only, never in the video.
 local function viewfinder(f, x, y, w, h)
@@ -61,6 +81,7 @@ end
 ui.onExclusiveHUD(function(mode)
   local busy, stage, progress, playing = director.busy()
   local filming = director.filming()
+  if not busy or filming then held = true end
   if not busy or mode ~= 'replay' then return end
   local size = ui.windowSize()
   ui.drawRectFilled(vec2(0, 0), size, rgbm(0.02, 0.02, 0.025, 1))  -- the replay jumps around, which is not nice to look at
@@ -80,31 +101,33 @@ ui.onExclusiveHUD(function(mode)
     look.label(help, math.min(bar * 0.34, size.x / 105), 0, size.y - bar, size.x, bar, ui.Alignment.Center, look.text)
     return true
   end
-  local x, y, w, h = gap, size.y - bar + gap, size.x - bar * 3 - gap * 3, bar - gap * 2
+  local x, y, w, h = gap, size.y - bar + gap, size.x - (director.saving() and gap * 2 or bar * 4 + gap * 3), bar - gap * 2
   ui.drawRectFilled(vec2(x, y), vec2(x + w, y + h), look.button, h * 0.12)
   ui.drawRectFilled(vec2(x, y), vec2(x + w * math.min(1, progress), y + h), look.hover, h * 0.12)
-  local endless = director.endless()
-  local text = endless and string.format('%s  %d:%02d', stage, math.floor(endless / 60), math.floor(endless % 60)) or string.format('%s  %.0f%%', stage, progress * 100)
+  local endless, limit = director.endless()
+  local text = endless and string.format('%s  %d:%02d', stage, math.floor(endless / 60), math.floor(endless % 60)) .. (limit and string.format(' of %d:00', limit / 60) or '') or string.format('%s  %.0f%%', stage, progress * 100)
   look.label(text, h * 0.55, x, y, w, h, ui.Alignment.Center, look.text)
-  if button('stopHud', endless and 'Stop and save' or 'Stop', x + w + gap, y, bar * 3, h, true) then
-    if endless then director.finish() else director.stop() end
-  end
+  if not director.saving() and stopButton(endless and settings.save and 'Stop and save (Enter)' or 'Stop (Enter)', x + w + gap, y, bar * 4, h) then stop() end
   return true
 end)
 
 -- The window -------------------------------------------------------------------------------------------
 
 local function homePage(x, y, w, h, gap)
-  local row = (h - gap * 10) / 12
+  local row = (h - gap * 11) / 12.6
   local size = math.min(row * 0.42, w * 0.04)
   if button('make', 'Make my clip', x, y, w, row * 1.5, true, math.min(row * 0.7, w * 0.08)) then director.makeClip(current()) end
   y = y + row * 1.5 + gap
-  local part = (w - gap) * 0.62
+  local half = (w - gap) / 2
+  local part, quarter = half, (half - gap) / 2
   if button('film', 'Be the cameraman', x, y, part, row, true) then director.film(current()) end
-  if button('follow', settings.follow and 'Lock on: on' or 'Lock on: off', x + part + gap, y, w - part - gap, row, settings.follow) then settings.follow = not settings.follow end
+  if button('follow', settings.follow and 'Lock on: on' or 'Lock on: off', x + part + gap, y, quarter, row, settings.follow) then settings.follow = not settings.follow end
+  if button('heads', 'Heads turn', x + part + gap * 2 + quarter, y, quarter, row, settings.heads) then settings.heads = not settings.heads end
   y = y + row + gap
-  if button('helmet', 'Record the helmet cam', x, y, part, row, true) then director.helmet(current()) end
-  if button('heads', 'Drivers turn heads', x + part + gap, y, w - part - gap, row, settings.heads) then settings.heads = not settings.heads end
+  if button('helmet', 'Record helmet cam', x, y, half, row, true) then director.run('helmet', current()) end
+  if button('dashcam', 'Record dash cam', x + half + gap, y, half, row, true) then director.run('dashcam', current()) end
+  y = y + row + gap
+  settings.run = choice('run', { { 0, 'Until I stop' }, { 60, '1 minute' }, { 180, '3 minutes' }, { 600, '10 minutes' } }, settings.run, x, y, w, row, gap) or settings.run
   y = y + row + gap
 
   local message = director.message()
@@ -114,7 +137,7 @@ local function homePage(x, y, w, h, gap)
 
   settings.seconds = choice('seconds', { { 15, '15 seconds' }, { 30, '30 seconds' }, { 60, '60 seconds' } }, settings.seconds, x, y, w, row, gap) or settings.seconds
   y = y + row + gap
-  settings.cameras = choice('cameras', { { 'mixed', 'All cameras' }, { 'helmet', 'Helmet cam' }, { 'incar', 'Helmet and car cams' } }, settings.cameras, x, y, w, row, gap) or settings.cameras
+  settings.cameras = choice('cameras', { { 'mixed', 'All cameras' }, { 'helmet', 'Helmet cam' }, { 'incar', 'Helmet, car cams' }, { 'dashcam', 'Dash cam' } }, settings.cameras, x, y, w, row, gap) or settings.cameras
   y = y + row + gap
   local shape = choice('shape', { { false, 'Wide' }, { true, 'Vertical, for phones' } }, settings.vertical, x, y, w, row, gap)
   if shape ~= nil then settings.vertical = shape end
@@ -123,7 +146,6 @@ local function homePage(x, y, w, h, gap)
   for i, l in ipairs(looks.list) do list[i] = { l.id, l.name } end
   settings.look = choice('look', list, settings.look, x, y, w, row, gap) or settings.look
   y = y + row + gap
-  local half = (w - gap) / 2
   if button('date', 'Date stamp', x, y, half, row, settings.date) then settings.date = not settings.date end
   if button('tag', 'ZC Camcorder tag', x + half + gap, y, half, row, settings.tag) then settings.tag = not settings.tag end
   y = y + row + gap
@@ -148,7 +170,7 @@ local function clipPage(clip, x, y, w, h, gap)
     local m = clip.moments[s.moment]
     look.label(string.format('%d. %s', i, shots.names[s.type]), size, x, y, w * 0.45, each, ui.Alignment.Start, look.text)
     look.label(string.format('%s, %.1f s', m.kind, s.to - s.from), size * 0.8, x + w * 0.42, y, w * 0.26, each, ui.Alignment.Start, look.dim)
-    if button('angle' .. i, 'Another angle', x + w * 0.7, y + 1, w * 0.3, each - 2, false, size * 0.85) then
+    if not clip.shots.fixed and button('angle' .. i, 'Another angle', x + w * 0.7, y + 1, w * 0.3, each - 2, false, size * 0.85) then
       director.anotherAngle(i)
       clip.changed = true
     end
@@ -203,7 +225,10 @@ function script.windowMain()
   local size = ui.windowSize()
   local top = ui.getCursorY()  -- height of the title bar
   ui.drawRectFilled(vec2(0, top), size, look.back)
-  if director.busy() then return end
+  if director.busy() then
+    if not director.filming() and not director.saving() and button('stop', 'Stop', size.x * 0.2, size.y * 0.45, size.x * 0.6, size.y * 0.1, true) then stop() end
+    return
+  end
   local gap = math.max(5, math.min(size.x, size.y) * 0.015)
   local x, y, w, h = gap * 2, top + gap * 2, size.x - gap * 4, size.y - top - gap * 4
   local clip = director.clip()

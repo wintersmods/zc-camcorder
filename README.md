@@ -2,7 +2,7 @@
 
 Turns an Assetto Corsa replay into a finished video that looks like a mate filmed it.
 
-**Early version (0.4).** It records and saves videos with sound on my PC, but I'm still trying things out, so expect some rough edges.
+**Early version (0.5).** It records and saves videos with sound on my PC, but I'm still trying things out, so expect some rough edges.
 
 ## What it does
 
@@ -10,12 +10,14 @@ Turns an Assetto Corsa replay into a finished video that looks like a mate filme
 
 **Be the cameraman** puts the camera in your hands. Walk around in the replay or ride along in a car, and film with the mouse and keyboard or a gamepad. Film the same run a few times from different spots and it cuts your takes together.
 
-**Record the helmet cam** is one long shot from the driver's helmet, with no cuts, for a full run. It records from where the replay is until you press **Stop and save**. If you pause the replay, the recording waits too.
+**Record the helmet cam** is one long shot from the driver's helmet, with no cuts, for a full run. It records from where the replay is until you press **Stop and save** or Enter, or for 1, 3 or 10 minutes if you pick a length. If you pause the replay, the recording waits too.
+
+**Record the dash cam** does the same from a camera stuck to the windscreen, and the video looks like it came off a real dash cam: wide lens, 30 fps, squeezed picture, and the date, time, speed and GPS position along the bottom. Pick **Dash cam** for Make my clip to get only the best moments that way.
 
 The drivers turn their heads by themselves. In a drift they look where the car is going, and on grip they look further along the line. You see it in the helmet cam, and on the driver from the other cameras.
 
 - 15, 30 or 60 seconds for Make my clip
-- Pick the cameras for Make my clip: all of them, only the helmet cam, or the helmet cam swapping with cameras fixed inside the car
+- Pick the cameras for Make my clip: all of them, only the helmet cam, the helmet cam swapping with cameras fixed inside the car, or only the dash cam
 - Wide (1920x1080) or vertical (1080x1920), 60 fps
 - Four looks: 90s tape, 2003 digicam, night vision and clean
 - Date stamp, old camera sound and a small ZC Camcorder tag, all optional

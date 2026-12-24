@@ -14,6 +14,10 @@ looks.list = {
   { id = 'clean', name = 'Clean', microphone = false, stamp = rgbm(1, 1, 1, 0.85) }
 }
 
+-- Not in the list: it comes with the dash cam.
+looks.dashcam = { id = 'dashcam', name = 'Dash cam', microphone = true, fps = 30, lines = 900, saturation = 0.88, contrast = 1.22, lift = 0.025,
+  tint = rgb(0.97, 1.01, 1), gain = 1.1 }
+
 local FONT = 'VCR OSD Mono:' .. ac.getFolder(ac.FolderID.ExtRoot) .. '/lua/pp-filters/vhs/vcr_osd_mono.ttf'
 
 local small, lights
@@ -110,6 +114,79 @@ local playback = {
     }]]
 }
 
+-- A wide plastic lens behind glass, too much sharpening, and a file that is squeezed hard.
+local dash = {
+  textures = { txInput = false },
+  values = { gTexel = vec2(), gTime = 0, gAspect = 1 },
+  shader = [[
+    float rand(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
+    float2 lens(float2 uv, float more) {
+      float2 d = uv - 0.5;
+      float2 a = d * float2(gAspect, 1);
+      float r = dot(a, a) / (0.25 * (gAspect * gAspect + 1));
+      return 0.5 + d * (0.7 + (0.3 + more) * r - more);
+    }
+    float3 get(float2 uv) {
+      return float3(txInput.SampleLevel(samLinearSimple, lens(uv, 0.006), 0).r, txInput.SampleLevel(samLinearSimple, lens(uv, 0), 0).g,
+        txInput.SampleLevel(samLinearSimple, lens(uv, -0.006), 0).b);
+    }
+    float luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+    float4 main(PS_IN pin) {
+      float2 uv = pin.Tex;
+      float2 px = gTexel * 1.4;
+      float3 c = get(uv);
+      float3 around = (get(uv + float2(px.x, 0)) + get(uv - float2(px.x, 0)) + get(uv + float2(0, px.y)) + get(uv - float2(0, px.y))) / 4;
+      float edge = abs(luma(c) - luma(around));
+      c += (luma(c) - luma(around)) * 1.5;
+
+      // Squares of 8 by 8 lose what is hard to see
+      float2 block = (floor(uv / gTexel / 8) + 0.5) * 8 * gTexel;
+      float2 q = gTexel * 2;
+      float3 flat = (get(block + q) + get(block - q) + get(block + float2(q.x, -q.y)) + get(block + float2(-q.x, q.y))) / 4;
+      float detail = saturate(max(edge, abs(luma(c) - luma(flat)) * 0.6) * 16);
+      float3 rough = lerp(c, flat, 0.62 * (1 - detail));
+      rough += (flat - luma(flat)) * 0.45 + luma(rough) - rough + (rough - luma(rough)) * 0.55;  // colours only have the detail of the squares
+
+      // The dashboard shows a little in the glass
+      float glass = smoothstep(0.35, 0.55, uv.y) * smoothstep(0.92, 0.7, uv.y);
+      rough += get(float2(uv.x, 1 - (uv.y - 0.35) * 0.3)) * 0.05 * glass;
+      rough += (rand(floor(uv / gTexel) * 0.0131 + frac(floor(gTime * 30) * 0.0719)) - 0.5) * 0.035 * (1 - saturate(luma(rough) * 1.5));
+      float2 d = (uv - 0.5) * float2(gAspect, 1) / gAspect;
+      rough *= 1 - smoothstep(0.12, 0.42, dot(d, d)) * 0.55;
+      return float4(saturate(rough * 1.08), 1);
+    }]]
+}
+
+local function dashText(target, look, options)
+  local size, car = target:size(), options.car
+  local small = math.min(size.x, size.y) * 0.032
+  local margin, y = small * 0.8, size.y - small * 1.9
+  local function text(value, align, y)
+    local from, to = vec2(margin, y), vec2(size.x - margin, y + small * 1.5)
+    for _, o in ipairs({ vec2(-1, -1), vec2(1, -1), vec2(-1, 1), vec2(1, 1) }) do
+      o = vec2(o.x * small * 0.06, o.y * small * 0.06)
+      ui.dwriteDrawTextClipped(value, small, from + o, to + o, align, ui.Alignment.Start, false, rgbm(0, 0, 0, 0.9))
+    end
+    ui.dwriteDrawTextClipped(value, small, from, to, align, ui.Alignment.Start, false, rgbm(1, 1, 1, 1))
+  end
+  target:update(function()
+    ui.pushDWriteFont('Arial;Weight=Bold')
+    if options.date then
+      local place = string.format('%s%.5f  %s%.5f', car.place.x < 0 and 'S' or 'N', math.abs(car.place.x), car.place.y < 0 and 'W' or 'E', math.abs(car.place.y))
+      local time = os.date('!%Y/%m/%d  %H:%M:%S', math.floor(car.time))
+      local speed = string.format('%d KM/H', math.floor(car.speed + 0.5))
+      if size.x > size.y then
+        text(time .. '     ' .. speed .. '     ' .. place, ui.Alignment.Start, y)
+      else
+        text(time .. '     ' .. speed, ui.Alignment.Start, y - small * 1.4)
+        text(place, ui.Alignment.Start, y)
+      end
+    end
+    if options.tag > 0 or options.date then text('ZC DASHCAM', ui.Alignment.End, y) end
+    ui.popDWriteFont()
+  end)
+end
+
 --- Date and time as an old camera would show them. The year is put back to when the camera was new.
 local function dateText(look)
   local date = os.date('*t', ac.getSim().timestamp)
@@ -146,7 +223,8 @@ local function drawText(canvas, look, options)
   end)
 end
 
---- Draws the scene into the target. options: time in seconds, blur and cut from 0 to 1, date (true to show it), tag from 0 to 1
+--- Draws the scene into the target. options: time in seconds, blur and cut from 0 to 1, date (true to show it), tag from 0 to 1,
+--- car for the dash cam: speed in km/h, place (latitude and longitude) and time in seconds since 1970
 function looks.draw(target, look, options)
   local size = target:size()
   local window = ac.getSim().windowSize
@@ -172,6 +250,13 @@ function looks.draw(target, look, options)
   v.gTexel = vec2(v.gSize.x / s.x, v.gSize.y / s.y)
   v.gBlur, v.gGain, v.gContrast, v.gLift, v.gSaturation, v.gTint = options.blur, look.gain or 1, look.contrast, look.lift, look.saturation, look.tint
   small:updateWithShader(camera)
+  if look.id == 'dashcam' then
+    dash.textures.txInput = small
+    dash.values.gTexel, dash.values.gTime, dash.values.gAspect = vec2(1 / s.x, 1 / s.y), options.time % 1000, s.x / s.y
+    target:updateWithShader(dash)
+    if words then dashText(target, look, options) end
+    return
+  end
   columns.textures.txInput = small
   lights:updateWithShader(columns)
   if words then drawText(small, look, options) end

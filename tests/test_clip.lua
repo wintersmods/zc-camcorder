@@ -18,7 +18,7 @@ game.onFrame = function(t)  -- is the car in the picture?
   s.n = s.n + 1
   local v = pos - c.transform.position
   local look = c.transform.look
-  assert(math.abs(look:length() - 1) < 1e-3 and c.fov > 3 and c.fov < 90, 'camera')
+  assert(math.abs(look:length() - 1) < 1e-3 and c.fov > 3 and c.fov < 100, 'camera')
   if shot.type == 'helmet' then
     assert(game.headShown == nil, 'the head is in front of the helmet cam')
     -- looks to the place where the car will be, well within what a head can do
@@ -27,6 +27,7 @@ game.onFrame = function(t)  -- is the car in the picture?
     local later = game.carAt(0, t + 1.2) - now.position
     s.off = math.max(s.off or 0, math.deg(math.acos(math.min(1, look:dot(later) / later:length()))))
     assert(c.transform.position:distance(now.position + vec3(0, 1.05, 0)) < 0.75, 'not at the head')
+  elseif shot.type == 'dashcam' then s.fixed = 'windscreen'
   elseif shot.type == 'carcam' then
     local now = game.car(0)
     local at = c.transform.position - now.position
@@ -121,11 +122,16 @@ for _, blocked in ipairs({ false, function(r) return r.d:dot(game.car(0).look) <
   assert(n >= (blocked and 2 or 3), 'always the same camera')
   game.step() game.click = '##home' game.step() game.click = nil
 end
-game.settings.seconds = 15
+game.settings.seconds, game.settings.cameras = 15, 'dashcam'
+run('##make', 200) assert(#game.video == 450 or math.abs(#game.video - 450) < 8, #game.video)
+for _, s in ipairs(director.clip().shots) do assert(s.type == 'dashcam') end
+game.settings.cameras = 'mixed'
+run('##again', 200) assert(director.clip().shots[1].type == 'dashcam' and game.control.fps == 30)
+game.step() game.click = '##home' game.step() game.click = nil
 game.settings.cameras = 'mixed' game.step() game.click = '##home' game.step() game.click = nil
 -- stopping, paused replay, no helper, playing only
 game.click = '##make' for _ = 1, 1200 do game.step() end
-assert(director.busy(), 'should be busy') game.click = '##stopHud' game.step() game.step() assert(not director.busy(), 'should have stopped') assert(not game.camera, 'camera')
+assert(director.busy(), 'should be busy') game.press(5, 5) assert(director.busy(), 'clicked next to it') game.press(2400, 1400) assert(not director.busy(), 'should have stopped') assert(not game.camera, 'camera')
 game.step() game.click = '##home' game.step() game.click = nil
 game.settings.save = false run('##make', 200) assert(director.message().text:find('That was')) game.step() game.click = '##home' game.step()
 game.settings.save = true run('##make', 200) check(15) game.step() game.click = '##home' game.step()
