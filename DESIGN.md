@@ -34,4 +34,8 @@ The screen that covers the game while recording gives no clicks to `ui` buttons,
 
 ## Helmet cam
 
-The camera hangs on the neck bone of the driver model, 19 cm to the passenger's side and level with the temple. All the driver models I measured share one skeleton, and their helmets are at most 13.1 cm wide on each side. Position, direction and tilt all come from that bone, so the camera makes every movement of the head, also those from the forces, and the helmet stays in the same place in the picture. The game normally leaves out everything within some centimetres of the camera, which cuts the helmet open, so the near plane is moved to 3 cm for this shot. If that doesn't work, or the model can't turn its head, the head is hidden and the camera goes by the driver's eyes. `looks.helmet` comes with it whenever a clip has no cameras outside of the car, and the game's field of view is wider then to make up for the lens.
+The camera hangs on the neck bone of the driver model, 29 cm to the passenger's side and level with the temple. All the driver models I measured share one skeleton, and their helmets are at most 13.1 cm wide on each side. The game draws nothing within 10 cm of the camera (measured), and from that spot no visible part of a helmet is that close, so it doesn't get cut open.
+
+The app sets the whole direction of the neck, because the game turns it a little by itself. The game gives places of nodes in the world from one frame ago (measured: 0.98 frames over 1500 frames, off by less than a millimetre), which put the camera behind the head at speed. So the place of the neck goes into the car as it was a frame ago and out of the car as it is now.
+
+If the model can't turn its head, the camera goes by the driver's eyes. `looks.helmet` comes with it whenever a clip has no cameras outside of the car, and the game's field of view is wider then to make up for the lens.

@@ -34,18 +34,19 @@ local function carAt(index, t)
 end
 M.carAt = carAt
 
-local sim = { cameraClipNear = 0.1, isReplayActive = true, windowSize = vec2(W, H), cameraMode = 1, focusedCar = 0, carsCount = 3, replayFrameMs = 1000 / 30, replayFrames = 2700,
+local sim = { isReplayActive = true, windowSize = vec2(W, H), cameraMode = 1, focusedCar = 0, carsCount = 3, replayFrameMs = 1000 / 30, replayFrames = 2700,
   replayCurrentFrame = 300, replayPlaybackRate = 1, trackLengthM = 5000, dt = 1 / 90, timestamp = 1790000000 }
 M.sim, M.t = sim, 10
 local shown = 10  -- what is on screen is one game frame behind
-local function car(i)
-  local p, look, v = carAt(i, shown)
+local older = 10  -- the frame before that: places of nodes in the world are still from then
+local function car(i, t)
+  local p, look, v = carAt(i, t or shown)
   local side = vec3(look.z, 0, -look.x)
   local function dir(a) return side * a.x + vec3(0, a.y, 0) + look * a.z end
   return { isActive = true, position = p, look = look, up = vec3(0, 1, 0), velocity = v, driverEyesPosition = vec3(-0.35, 1.05, 0),
     bodyTransform = { transformPoint = function(_, a) return p + dir(a) end, transformVector = function(_, a) return dir(a) end } }
 end
-M.car = car
+M.car = function(i) return car(i) end
 local control, handles, byHandle = nil, 0, {}
 -- The driver's neck, in a parent that has the axes of the car in another order
 M.necks, M.neckFX = {}, true
@@ -59,16 +60,18 @@ function M.driver(index)
     if culling == -1 then return M.screen and M.screen(r) or -1 end  -- looking for the windscreen
     return M.blocked and M.blocked(r) or -1 end
   local function world(_, v) local x, y, z = axes() return x * v.x + y * v.y + z * v.z end
-  function node:getParent() return { getWorldTransformationRaw = function() return { transformVector = world,
-    transformPoint = function(_, v) local e = car(index).driverEyesPosition return car(index).bodyTransform:transformPoint(vec3(e.x, e.y - 0.13, e.z - 0.12)) + world(nil, v) end,
+  local function late() local c = car(index, older) return vec3(c.look.z, 0, -c.look.x), c.look, c.up end
+  local function lateWorld(_, v) local x, y, z = late() return x * v.x + y * v.y + z * v.z end
+  function node:getParent() return { getWorldTransformationRaw = function() return { transformVector = lateWorld,
+    transformPoint = function(_, v) local c = car(index, older) local e = c.driverEyesPosition return c.bodyTransform:transformPoint(vec3(e.x, e.y - 0.13, e.z - 0.12)) + lateWorld(nil, v) end,
     inverse = function()
-    return { transformVector = function(_, v) local x, y, z = axes() return vec3(v:dot(x), v:dot(y), v:dot(z)) end } end } end } end
+    return { transformVector = function(_, v) local x, y, z = late() return vec3(v:dot(x), v:dot(y), v:dot(z)) end } end } end } end
   function neck.space(v) return world(nil, v) end
-  function neck.world() local x, y, z = axes() return x * neck.look.x + y * neck.look.y + z * neck.look.z end
+  function neck.world() return world(nil, neck.look * 0.96913 + neck.up * 0.24624 + neck.side * 0.01243) end  -- where the face points
   return node
 end
 M.keys, M.mouse, M.wheel = {}, vec2(), 0
-ac = setmetatable({ getSim = function() return sim end, getCar = car, dirname = function() return M.app end, log = function(s) M.log = s end,
+ac = setmetatable({ getSim = function() return sim end, getCar = function(i) return car(i) end, dirname = function() return M.app end, log = function(s) M.log = s end,
   onRelease = function() end, FolderID = { ExtRoot = 1 }, getFolder = function() return 'C:/ac/extension' end,
   getCameraPosition = function() return M.start or vec3(500, 0, 500) end, getCameraForward = function() return vec3(0, 0, 1) end,
   GamepadButton = setmetatable({}, { __index = function(_, k) return k end }), GamepadAxis = setmetatable({}, { __index = function(_, k) return k end }),
@@ -83,7 +86,6 @@ ac = setmetatable({ getSim = function() return sim end, getCar = car, dirname = 
   hasTrackSpline = function() return M.spline == true end,
   worldCoordinateToTrackProgress = function(p) return p.z / 0.8 / 5000 end, trackProgressToWorldCoordinate = function(v) return road(v * 5000) end,
   getTrackCoordinatesDeg = function(p) assert(p) return vec2(35.4 + p.z / 111320, 138.8 + p.x / 90000) end,
-  overrideCameraClipPlanes = function(near) M.near = near sim.cameraClipNear = not M.stuckNear and near or 0.1 end,
   updateDriverModel = function(i)  -- the game poses the neck, which moves with the forces
     local neck = M.necks[i] or M.driver(i) and M.necks[i]
     local a, b = math.sin(M.now * 5) * 0.07, math.sin(M.now * 3.1) * 0.06
@@ -158,7 +160,7 @@ end
 --- One frame of the game.
 function M.step()
   M.now = M.now + 1 / 90
-  shown = M.t
+  older, shown = shown, M.t
   sim.replayCurrentFrame = math.floor(shown * 1000 / sim.replayFrameMs + 1e-6)
   script.update(1 / 90)
   if M.onFrame then M.onFrame(shown) end

@@ -102,23 +102,27 @@ end
 
 -- The driver models ------------------------------------------------------------------------------------
 
---- Turns v like a turns to b. Works the same in left and right handed worlds.
-local function turnLike(v, a, b)
-  local axis = vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
-  local s = axis:length()
-  if s < 1e-5 then return v end
-  axis = axis / s
-  local c = a:dot(b)
-  return v * c + vec3(axis.y * v.z - axis.z * v.y, axis.z * v.x - axis.x * v.z, axis.x * v.y - axis.y * v.x) * s + axis * (axis:dot(v) * (1 - c))
-end
-
 --- The car leans, the head only part of the way, and it leans with the forces.
 local function upright(car, push) return (car.up * 0.6 + vec3(0, 0.4, 0) - push * 0.005):normalize() end
 
---- How far v goes along each axis of a pose.
-local function along(v, pose) return vec3(v:dot(pose.side), v:dot(pose.up), v:dot(pose.look)) end
+--- 1 or -1: which way along the car's x axis the passenger is. The camera is on that side of the helmet.
+local function inner(car) return car.driverEyesPosition.x > 0 and -1 or 1 end
 
-local function turnModel(index, car, state, dt)
+--- Where the body of the car is, to get from the world into the car and back.
+local function bodyOf(car)
+  local b = car.bodyTransform
+  return { pos = b:transformPoint(vec3()), x = b:transformVector(vec3(1, 0, 0)):normalize(), y = b:transformVector(vec3(0, 1, 0)):normalize(),
+    z = b:transformVector(vec3(0, 0, 1)):normalize() }
+end
+local function into(body, v) return vec3(v:dot(body.x), v:dot(body.y), v:dot(body.z)) end
+local function outOf(body, v) return body.x * v.x + body.y * v.y + body.z * v.z end
+
+-- The axes of the neck bone when the head looks straight ahead: x to the side, y up, z ahead. All driver models have the same skeleton.
+local BONE = { side = vec3(0.99992, 0.00009, 0.01243), up = vec3(-0.00315, 0.9692, 0.24624), look = vec3(-0.01203, -0.24626, 0.96913) }
+
+local count = 0  -- updates so far
+
+local function turnModel(index, car, state)
   if state.neck == nil then
     local node = ac.findNodes('carRoot:' .. index):findNodes('DRIVER:RIG_Nek')
     state.neck = node:size() > 0 and { transform = node:getTransformationRaw(), parent = node:getParent() } or false
@@ -129,36 +133,33 @@ local function turnModel(index, car, state, dt)
   local now = neck.transform
   -- If the game has not posed the neck since the last time, start from what it was
   if not neck.written or neck.written:distance(now.look) > 1e-4 then
-    neck.base = { look = now.look:clone(), up = now.up:clone(), side = now.side:clone(), position = now.position:clone() }
+    neck.base = { look = now.look:clone(), up = now.up:clone(), side = now.side:clone() }
   end
-  -- The game moves the neck with the forces, in steps. This follows it smoothly.
-  local rest, soft = neck.rest, 1 - math.exp(-dt / 0.12)
-  if not rest then
-    rest = { look = neck.base.look:clone(), up = neck.base.up:clone(), side = neck.base.side:clone(), position = neck.base.position:clone() }
-    neck.rest = rest
+
+  -- The neck does most of it, the rest is left to the eyes. The game turns the neck a little too, so this sets all of it.
+  local body = bodyOf(car)
+  local z = direction(heading(car.look) + state.yaw * 0.85, slope(car.look) + state.pitch * 0.7)
+  local y = upright(car, state.push)
+  y = (y - z * y:dot(z)):normalize()
+  local x = vec3(y.y * z.z - y.z * z.y, y.z * z.x - y.x * z.z, y.x * z.y - y.y * z.x)
+  if x:dot(body.x) < 0 then x = x * -1 end
+
+  -- The game gives the place of nodes in the world as it was in the last frame. So go from there into the car as it was then, and out of
+  -- the car as it is now. Without this the camera is behind the head, by more the faster the car goes.
+  local world, before = neck.parent:getWorldTransformationRaw(), neck.count == count - 1 and neck.body or body
+  local toParent = world:inverse()
+  for key, v in pairs(BONE) do
+    now[key] = toParent:transformVector(outOf(before, into(body, x * v.x + y * v.y + z * v.z))):normalize()
   end
-  for key, v in pairs(neck.base) do
-    rest[key] = rest[key] + (v - rest[key]) * soft
-    if key ~= 'position' then rest[key] = rest[key]:normalize() end
-  end
-  local toParent = neck.parent:getWorldTransformationRaw():inverse()
-  local function inside(v) return toParent:transformVector(v):normalize() end
-  local from, top = inside(car.look), inside(car.up)
-  -- What is ahead and up for this neck when nothing moves it. It changes too slowly to see: a camera on the helmet can't turn on its own
-  local slow = 1 - math.exp(-dt / 4)
-  local a, b = along(from, rest), along(top, rest)
-  neck.ahead, neck.top = neck.ahead and neck.ahead + (a - neck.ahead) * slow or a, neck.top and neck.top + (b - neck.top) * slow or b
-  -- The neck does most of it, the rest is left to the eyes
-  local to = inside(direction(heading(car.look) + state.yaw * 0.85, slope(car.look) + state.pitch * 0.7))
-  local leaning = inside(upright(car, state.push))
-  for _, key in ipairs({ 'look', 'up', 'side' }) do now[key] = turnLike(turnLike(rest[key], from, to), top, leaning) end
-  now.position = rest.position
+  neck.pos = body.pos + outOf(body, into(before, world:transformPoint(now.position) - before.pos))
+  neck.x, neck.y, neck.z, neck.body, neck.count = x, y, z, body, count
   neck.written = now.look:clone()
 end
 
 --- Call once per game frame, before anything asks for a head. eye: where the camera is, or nil. main: a car that is always
 --- included. paths (from the scan, or nil) are used at replay time t. models: whether driver models turn their heads.
 function heads.update(dt, eye, main, paths, t, models)
+  count = count + 1
   local near = {}
   for i = 0, ac.getSim().carsCount - 1 do
     local car = ac.getCar(i)
@@ -173,7 +174,7 @@ function heads.update(dt, eye, main, paths, t, models)
     local i, car = near[n].index, near[n].car
     local state = updateState(i, car, dt, paths and paths[i], t)
     if models and enabled then
-      local ok, problem = pcall(turnModel, i, car, state, dt)
+      local ok, problem = pcall(turnModel, i, car, state)
       if not ok then
         enabled = false
         ac.log('Turning the heads of the drivers does not work here: ' .. tostring(problem))
@@ -188,7 +189,6 @@ function heads.release()
     local neck = state.neck
     if neck and neck.base and neck.written and neck.written:distance(neck.transform.look) < 1e-4 then
       neck.transform.look, neck.transform.up, neck.transform.side = neck.base.look, neck.base.up, neck.base.side
-      neck.transform.position = neck.base.position
     end
   end
   states = {}
@@ -203,36 +203,27 @@ function heads.look(index)
   return heading(car.look) + (state and state.yaw or 0), slope(car.look) + (state and state.pitch or 0)
 end
 
---- 1 or -1: which way along the car's x axis the passenger is. The camera is on that side of the helmet.
-local function inner(car) return car.driverEyesPosition.x > 0 and -1 or 1 end
-
 --- Where a camera on the helmet is when the head points this way, and which way is up for it.
 function heads.camera(index, yaw)
   local car, state = ac.getCar(index), states[index]
   local push = state and state.push or vec3()
   local eyes = car.driverEyesPosition
   local neck = car.bodyTransform:transformPoint(vec3(eyes.x, eyes.y - 0.13, eyes.z - 0.12))
-  return neck + car.up * 0.19 + direction(yaw, slope(car.look)) * 0.055 + vec3(math.cos(yaw), 0, -math.sin(yaw)) * (0.19 * inner(car))
+  return neck + car.up * 0.19 + vec3(math.cos(yaw), 0, -math.sin(yaw)) * (0.29 * inner(car))
     - push * 0.0018, upright(car, push)
 end
 
---- The camera on the helmet of the driver model, so that the edge of the helmet is in the picture: position, look and up. It is
---- fixed to the neck bone and gets everything from it, so it makes every movement of the head.
---- nil if the model does not turn its head, then the head has to stay hidden.
+--- The camera on the helmet of the driver model, so that the edge of the helmet is in the picture: position, look and up. It goes
+--- by the neck bone, so it makes every movement of the head. nil if the model does not turn its head.
 function heads.mounted(index)
   local car, state = ac.getCar(index), states[index]
   local neck = enabled and state and state.neck
-  if not neck or not neck.written then return end
-  local world, now = neck.parent:getWorldTransformationRaw(), neck.transform
-  local pos = world:transformPoint(now.position)
+  if not neck or neck.count ~= count then return end
   local eyes = car.driverEyesPosition
-  if pos:distance(car.bodyTransform:transformPoint(vec3(eyes.x, eyes.y - 0.13, eyes.z - 0.12))) > 0.4 then return end
-  local side, up, look = world:transformVector(now.side):normalize(), world:transformVector(now.up):normalize(), world:transformVector(now.look):normalize()
-  local function out(v) return (side * v.x + up * v.y + look * v.z):normalize() end
-  local way = side:dot(car.bodyTransform:transformVector(vec3(inner(car), 0, 0))) < 0 and -1 or 1
-  -- All driver models have the same skeleton. Their helmets are up to 0.131 m wide on each side, and this is next to the temple, on a
-  -- short mount.
-  return pos + side * (0.19 * way) + up * 0.194 - look * 0.008, out(neck.ahead), out(neck.top)
+  if neck.pos:distance(car.bodyTransform:transformPoint(vec3(eyes.x, eyes.y - 0.13, eyes.z - 0.12))) > 0.4 then return end
+  -- Next to the temple, on a short arm. The game draws nothing within 10 cm of the camera. From here no part of a helmet that is in the
+  -- picture is that close (they are up to 0.131 m wide on each side), so it can't be cut open.
+  return neck.pos + neck.x * (0.29 * inner(car)) + neck.y * 0.19, neck.z, neck.y
 end
 
 return heads

@@ -18,8 +18,8 @@ looks.list = {
 looks.dashcam = { id = 'dashcam', name = 'Dash cam', microphone = true, fps = 30, lines = 900, saturation = 0.88, contrast = 1.22, lift = 0.025,
   tint = rgb(0.97, 1.01, 1), gain = 1.1, bend = 0.3, fringe = 0.006, sharpen = 1.5, squares = 1, glass = 0.05, noise = 0.035, dark = 0.55, soft = 0,
   wobble = 0 }
-looks.helmet = { id = 'helmet', name = 'Helmet cam', microphone = true, fps = 30, lines = 600, saturation = 0.82, contrast = 1.3, lift = 0.035,
-  tint = rgb(1.03, 1, 0.95), gain = 1.18, bend = 0.44, fringe = 0.016, sharpen = 1.2, squares = 0.75, glass = 0, noise = 0.09, dark = 0.85, soft = 1,
+looks.helmet = { id = 'helmet', name = 'Helmet cam', microphone = true, fps = 30, lines = 600, saturation = 0.85, contrast = 1.12, lift = 0.05,
+  tint = rgb(1.03, 1, 0.95), gain = 1.35, bend = 0.44, fringe = 0.006, sharpen = 1.2, squares = 0.75, glass = 0, noise = 0.075, dark = 0.5, soft = 0.7,
   wobble = 0.0012 }
 
 local FONT = 'VCR OSD Mono:' .. ac.getFolder(ac.FolderID.ExtRoot) .. '/lua/pp-filters/vhs/vcr_osd_mono.ttf'
