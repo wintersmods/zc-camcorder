@@ -34,7 +34,7 @@ local function carAt(index, t)
 end
 M.carAt = carAt
 
-local sim = { isReplayActive = true, windowSize = vec2(W, H), cameraMode = 1, focusedCar = 0, carsCount = 3, replayFrameMs = 1000 / 30, replayFrames = 2700,
+local sim = { cameraClipNear = 0.1, isReplayActive = true, windowSize = vec2(W, H), cameraMode = 1, focusedCar = 0, carsCount = 3, replayFrameMs = 1000 / 30, replayFrames = 2700,
   replayCurrentFrame = 300, replayPlaybackRate = 1, trackLengthM = 5000, dt = 1 / 90, timestamp = 1790000000 }
 M.sim, M.t = sim, 10
 local shown = 10  -- what is on screen is one game frame behind
@@ -82,6 +82,7 @@ ac = setmetatable({ getSim = function() return sim end, getCar = car, dirname = 
   hasTrackSpline = function() return M.spline == true end,
   worldCoordinateToTrackProgress = function(p) return p.z / 0.8 / 5000 end, trackProgressToWorldCoordinate = function(v) return road(v * 5000) end,
   getTrackCoordinatesDeg = function(p) assert(p) return vec2(35.4 + p.z / 111320, 138.8 + p.x / 90000) end,
+  overrideCameraClipPlanes = function(near) M.near = near sim.cameraClipNear = not M.stuckNear and near or 0.1 end,
   updateDriverModel = function() end, disableNeckFXDriverModelMovement = function(v) M.neckFX = not v end,
   findNodes = function(what) if what ~= 'trackRoot:yes' then return M.driver(tonumber(what:match('carRoot:(%d+)'))) end return { raycast = function(_, r)  -- the walls, checked in steps
     for i = 1, math.floor(r.l * 2) do

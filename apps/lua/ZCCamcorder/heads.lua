@@ -191,7 +191,7 @@ function heads.camera(index, yaw)
   local push = state and state.push or vec3()
   local eyes = car.driverEyesPosition
   local neck = car.bodyTransform:transformPoint(vec3(eyes.x, eyes.y - 0.13, eyes.z - 0.12))
-  return neck + car.up * 0.19 + direction(yaw, slope(car.look)) * 0.055 + vec3(math.cos(yaw), 0, -math.sin(yaw)) * (0.16 * inner(car))
+  return neck + car.up * 0.19 + direction(yaw, slope(car.look)) * 0.055 + vec3(math.cos(yaw), 0, -math.sin(yaw)) * (0.19 * inner(car))
     - push * 0.0018, upright(car, push)
 end
 
@@ -207,8 +207,9 @@ function heads.mounted(index)
   if pos:distance(car.bodyTransform:transformPoint(vec3(eyes.x, eyes.y - 0.13, eyes.z - 0.12))) > 0.4 then return end
   local side, up, look = world:transformVector(now.side):normalize(), world:transformVector(now.up):normalize(), world:transformVector(now.look):normalize()
   if side:dot(car.bodyTransform:transformVector(vec3(inner(car), 0, 0))) < 0 then side = side * -1 end
-  -- All driver models have the same skeleton. Their helmets are up to 0.131 m wide on each side, and this is next to the temple.
-  return pos + side * 0.16 + up * 0.198 + look * 0.007, heading(car.look) + state.yaw * 0.85, slope(car.look) + state.pitch * 0.7, upright(car, state.push)
+  -- All driver models have the same skeleton. Their helmets are up to 0.131 m wide on each side, and this is next to the temple, on a
+  -- short mount.
+  return pos + side * 0.19 + up * 0.194 - look * 0.008, heading(car.look) + state.yaw * 0.85, slope(car.look) + state.pitch * 0.7, upright(car, state.push)
 end
 
 return heads

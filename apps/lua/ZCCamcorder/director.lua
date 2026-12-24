@@ -132,7 +132,24 @@ local function showHead(car, shown)
   if shown then ac.forceVisibleHeadNodes(car, true) headShown = car end
 end
 
+local NEAR = 0.03
+local closeFor     -- frames since the game was asked to draw things right in front of the camera
+local tooFar       -- it does not do that here
+
+--- The game leaves out what is closer to the camera than some distance, which would cut the helmet next to it open.
+local function drawClose(on)
+  if on then
+    if not closeFor then ac.overrideCameraClipPlanes(NEAR, nil) end
+    closeFor = (closeFor or 0) + 1
+    if closeFor > 10 then tooFar = ac.getSim().cameraClipNear > NEAR + 0.01 end
+  elseif closeFor then
+    ac.overrideCameraClipPlanes(nil, nil)
+    closeFor = nil
+  end
+end
+
 local function giveBackCamera()
+  drawClose(false)
   if grabbed then heads.release() end
   showHead(nil, false)
   if grabbed then grabbed:dispose() grabbed = nil end
@@ -150,8 +167,9 @@ local function pointCamera(shot, t)
     ac.focusCar(inside and shot.mount.car or clip.world.main)
     ac.setCurrentCamera(inside and ac.CameraMode.Cockpit or ac.CameraMode.Free)
   end
+  drawClose(shot.type == 'helmet')
   showHead(shot.mount and shot.mount.car, shot.mount ~= nil and shot.mount.inside
-    and (not shot.mount.helmet or shot.type == 'helmet' and heads.mounted(shot.mount.car) ~= nil))
+    and (not shot.mount.helmet or shot.type == 'helmet' and not tooFar and heads.mounted(shot.mount.car) ~= nil))
   ac.forceDetailedCarLOD(clip.world.main)
   local pos, look, up, fov, blur = shots.camera(shot, t)
   grabbed.transform.position, grabbed.transform.look, grabbed.transform.up = pos, look, up
