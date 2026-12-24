@@ -25,16 +25,24 @@ for _, spline in ipairs({ false, true }) do
   local before = director.endless()
   game.sim.replayPlaybackRate = 0 steps(5) assert(director.endless() - before < 0.4) game.sim.replayPlaybackRate = 1 steps(2)
   local length = director.endless()
+  -- next to the temple, on the passenger's side, and pointing where the helmet points
+  local car = game.car(0)
+  local e, at = car.driverEyesPosition, game.camera.transform.position - car.position
+  local neck, look = game.necks[0].world(), game.camera.transform.look
+  local side = vec3(look.z, 0, -look.x):normalize()
+  local off = (at - (car.bodyTransform:transformPoint(vec3(e.x, e.y - 0.13, e.z - 0.12)) - car.position)):dot(side) * (e.x > 0 and -1 or 1)
+  print('beside the head', off, 'away from the helmet', angle(neck, look))
+  assert(math.abs(off - 0.16) < 0.01 and angle(neck, look) < 4 and game.headShown == 0)
   if stops then game.keys.Return = true game.step() game.keys.Return = nil else game.press(2400, 1400) end stops = not stops finish()
   local m = director.message()
   assert(m.file, m.text) print(m.text, length)
-  assert(math.abs(#game.video / 60 - length) < 0.3, #game.video / 60)
+  assert(math.abs(#game.video / game.control.fps - length) < 0.3, #game.video / game.control.fps)
   for i = 2, #game.video do local d = game.video[i] - game.video[i - 1] assert(d >= 0 and d < 0.1, 'a cut') end
   assert(not game.camera and game.headShown == nil and game.neckFX and game.sim.cameraMode == 1)
 end
 -- the end of the replay ends and saves it
 game.t = 80 game.step() game.click = '##helmet' game.step() steps(12) finish()
-assert(director.message().file and #game.video / 60 > 7, #game.video / 60)
+assert(director.message().file and #game.video / game.control.fps > 7, #game.video / game.control.fps)
 -- the dash cam: fixed behind the windscreen, not behind the mirror, for a set time
 game.t = 25
 game.screen = function(r)  -- a sloping windscreen, with a mirror in front of it above 1.1 m

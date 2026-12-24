@@ -50,7 +50,7 @@ local control, handles, byHandle = nil, 0, {}
 -- The driver's neck, in a parent that has the axes of the car in another order
 M.necks, M.neckFX = {}, true
 function M.driver(index)
-  local neck = M.necks[index] or { look = vec3(0, 1, 0), up = vec3(0, 0, 1), side = vec3(1, 0, 0) }
+  local neck = M.necks[index] or { look = vec3(0, 1, 0), up = vec3(0, 0, 1), side = vec3(1, 0, 0), position = vec3() }
   M.necks[index] = neck
   local function axes() local c = car(index) return vec3(c.look.z, 0, -c.look.x), c.look, c.up end
   local node = { size = function() return 1 end, getTransformationRaw = function() return neck end }
@@ -58,7 +58,10 @@ function M.driver(index)
   function node:raycast(r, a, b, c, d, culling)
     if culling == -1 then return M.screen and M.screen(r) or -1 end  -- looking for the windscreen
     return M.blocked and M.blocked(r) or -1 end
-  function node:getParent() return { getWorldTransformationRaw = function() return { inverse = function()
+  local function world(_, v) local x, y, z = axes() return x * v.x + y * v.y + z * v.z end
+  function node:getParent() return { getWorldTransformationRaw = function() return { transformVector = world,
+    transformPoint = function(_, v) local e = car(index).driverEyesPosition return car(index).bodyTransform:transformPoint(vec3(e.x, e.y - 0.13, e.z - 0.12)) + world(nil, v) end,
+    inverse = function()
     return { transformVector = function(_, v) local x, y, z = axes() return vec3(v:dot(x), v:dot(y), v:dot(z)) end } end } end } end
   function neck.world() local x, y, z = axes() return x * neck.look.x + y * neck.look.y + z * neck.look.z end
   return node

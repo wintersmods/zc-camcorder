@@ -179,14 +179,36 @@ function heads.look(index)
   return heading(car.look) + (state and state.yaw or 0), slope(car.look) + (state and state.pitch or 0)
 end
 
---- Where a camera on the helmet is when the head points this way, and which way is up for it. The head leans with the forces.
+--- 1 or -1: which way along the car's x axis the passenger is. The camera is on that side of the helmet.
+local function inner(car) return car.driverEyesPosition.x > 0 and -1 or 1 end
+
+--- The car leans, the head only part of the way, and it leans with the forces.
+local function upright(car, push) return (car.up * 0.6 + vec3(0, 0.4, 0) - push * 0.005):normalize() end
+
+--- Where a camera on the helmet is when the head points this way, and which way is up for it.
 function heads.camera(index, yaw)
   local car, state = ac.getCar(index), states[index]
   local push = state and state.push or vec3()
   local eyes = car.driverEyesPosition
-  local up = (car.up * 0.6 + vec3(0, 0.4, 0) - push * 0.005):normalize()
   local neck = car.bodyTransform:transformPoint(vec3(eyes.x, eyes.y - 0.13, eyes.z - 0.12))
-  return neck + car.up * 0.19 + direction(yaw, slope(car.look)) * 0.15 - push * 0.0018, up
+  return neck + car.up * 0.19 + direction(yaw, slope(car.look)) * 0.055 + vec3(math.cos(yaw), 0, -math.sin(yaw)) * (0.16 * inner(car))
+    - push * 0.0018, upright(car, push)
+end
+
+--- The camera on the helmet of the driver model, so that the edge of the helmet is in the picture: position, yaw, pitch and up.
+--- nil if the model does not turn its head, then the head has to stay hidden.
+function heads.mounted(index)
+  local car, state = ac.getCar(index), states[index]
+  local neck = enabled and state and state.neck
+  if not neck or not neck.written then return end
+  local world, now = neck.parent:getWorldTransformationRaw(), neck.transform
+  local pos = world:transformPoint(now.position)
+  local eyes = car.driverEyesPosition
+  if pos:distance(car.bodyTransform:transformPoint(vec3(eyes.x, eyes.y - 0.13, eyes.z - 0.12))) > 0.4 then return end
+  local side, up, look = world:transformVector(now.side):normalize(), world:transformVector(now.up):normalize(), world:transformVector(now.look):normalize()
+  if side:dot(car.bodyTransform:transformVector(vec3(inner(car), 0, 0))) < 0 then side = side * -1 end
+  -- All driver models have the same skeleton. Their helmets are up to 0.131 m wide on each side, and this is next to the temple.
+  return pos + side * 0.16 + up * 0.198 + look * 0.007, heading(car.look) + state.yaw * 0.85, slope(car.look) + state.pitch * 0.7, upright(car, state.push)
 end
 
 return heads

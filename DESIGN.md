@@ -31,3 +31,7 @@ Left for later: near misses with walls, picture-by-picture rendering (smoke has 
 Fixed inside the windscreen, found with rays against the car model from low to high until the mirror or the roof is in the way. Its look is not in the list of looks, because it comes with the camera: `looks.dashcam` bends the picture like a cheap wide lens, sharpens it too much and drops detail in 8 by 8 squares. The clock starts at the time in the replay and runs with it.
 
 The screen that covers the game while recording gives no clicks to `ui` buttons, so its stop button checks the mouse itself. Enter stops it too.
+
+## Helmet cam
+
+The camera hangs on the neck bone of the driver model, 16 cm to the passenger's side and level with the temple. All the driver models I measured share one skeleton, and their helmets are at most 13.1 cm wide on each side. It points where the helmet points, so the helmet stays in the same place in the picture. If the model can't turn its head, the head is hidden and the camera goes by the driver's eyes. `looks.helmet` comes with it whenever a clip has no cameras outside of the car, and the game's field of view is wider then to make up for the lens.

@@ -181,9 +181,14 @@ function shots.long(type, world, seed)
   return shot
 end
 
+--- The lens of the helmet cam look makes the middle of the picture bigger, so the game has to show more.
+local function throughLens(world, fov)
+  return world.lens and math.min(98, math.deg(2 * math.atan(math.tan(math.rad(fov / 2)) * 1.4))) or fov
+end
+
 local function fromHelmet(world, shot)
   shot.mount = { car = world.main, inside = true, helmet = true }
-  shot.fov = world.aspect < 1 and 84 or 68
+  shot.fov = throughLens(world, world.aspect < 1 and 84 or 68)
 end
 
 --- Cameras that are screwed to the car. x is towards the middle of the car, all from the driver's eyes, in metres.
@@ -212,7 +217,7 @@ local function fromCar(world, shot)
     if free / distance > 0.85 then break end
   end
   shot.mount = { car = world.main, inside = true, offset = best.spot, look = (best.to - best.spot):normalize() }
-  shot.fov = world.aspect < 1 and best.fov + 14 or best.fov
+  shot.fov = throughLens(world, world.aspect < 1 and best.fov + 14 or best.fov)
 end
 
 --- Stuck to the inside of the windscreen, next to the mirror.
@@ -275,9 +280,10 @@ function shots.camera(shot, t)
   if shot.type == 'helmet' then
     local n, speed = operator.noise, math.min(1, car.velocity:length() / 40)
     local yaw, pitch = heads.look(shot.mount.car)
-    yaw = yaw + n(shot.seed, t * 0.6) * 0.03 + n(shot.seed + 1, t * 9) * 0.004 * speed
-    pitch = pitch - 0.03 + n(shot.seed + 2, t * 0.7) * 0.015 + n(shot.seed + 3, t * 10) * 0.004 * speed
-    local pos, up = heads.camera(shot.mount.car, yaw)
+    local pos, modelYaw, modelPitch, up = heads.mounted(shot.mount.car)
+    if pos then yaw, pitch = modelYaw, modelPitch else pos, up = heads.camera(shot.mount.car, yaw) end
+    yaw = yaw + n(shot.seed, t * 1.7) * 0.004 + n(shot.seed + 1, t * 11) * 0.005 * speed
+    pitch = pitch - 0.03 + n(shot.seed + 2, t * 1.9) * 0.004 + n(shot.seed + 3, t * 12) * 0.006 * speed
     return pos, vec3(math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch)), up, shot.fov, 0
   end
   local pos, look, fov, blur = operator.at(shot.track, t)

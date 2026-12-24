@@ -20,7 +20,7 @@ game.onFrame = function(t)  -- is the car in the picture?
   local look = c.transform.look
   assert(math.abs(look:length() - 1) < 1e-3 and c.fov > 3 and c.fov < 100, 'camera')
   if shot.type == 'helmet' then
-    assert(game.headShown == nil, 'the head is in front of the helmet cam')
+    assert(game.headShown == 0, 'the helmet has to be in the picture')
     -- looks to the place where the car will be, well within what a head can do
     local now = game.car(0)
     s.turned = math.max(s.turned or 0, math.deg(math.acos(math.min(1, look:dot(now.look)))))
@@ -70,7 +70,7 @@ local function check(expected)
   local clip, message = director.clip(), director.message()
   assert(message.file, message.text .. ' ' .. (message.details or ''))
   print(string.format('%s | %s', message.text, message.details))
-  assert(math.abs(#game.video / 60 - expected) < 0.35, 'length ' .. #game.video / 60)
+  assert(math.abs(#game.video / game.control.fps - expected) < 0.35, 'length ' .. #game.video / game.control.fps)
   local jumps = 0
   for i = 2, #game.video do
     local d = game.video[i] - game.video[i - 1]

@@ -5,7 +5,7 @@ from PIL import Image,ImageDraw,ImageFont
 src=open('apps/lua/ZCCamcorder/looks.lua').read()
 bodies=re.findall(r'shader = \[\[(.*?)\]\]',src,re.S)
 names=['camera','columns','playback','dash']
-decl={'dash':'float2 gTexel;float gTime;float gAspect;','camera':'float2 gFrom;float2 gSize;float2 gTexel;float gBlur;float gGain;float gContrast;float gLift;float gSaturation;float3 gTint;',
+decl={'dash':'float2 gTexel;float gTime;float gAspect;float gBend;float gFringe;float gSharpen;float gSquares;float gGlass;float gNoise;float gDark;float gSoft;float gWobble;','camera':'float2 gFrom;float2 gSize;float2 gTexel;float gBlur;float gGain;float gContrast;float gLift;float gSaturation;float3 gTint;',
 'columns':'float gPad;','playback':'float2 gTexel;float gLines;float gTime;float gColour;float gNoise;float gTape;float gSmear;float gSharpen;float gCut;'}
 os.makedirs('shaders',exist_ok=True)
 glsl={}
@@ -75,11 +75,12 @@ def make(i,size,time,cut=0,blur=0):
     p=img(sm); u=min(s); f=ImageFont.truetype(fp,int(u*.052)); dd=ImageDraw.Draw(p); m=u*.075
     dd.text((m,s[1]-m-u*.052*2.4),'PM  5:42\nOCT. 1 1997',font=f,fill=(255,255,255)); 
     return img(run('playback',[tex(p),li],dict(gTexel=(1/s[0],1/s[1]),gLines=L,gTime=time,gColour=g('colour',0),gNoise=g('noise',0),gTape=g('tape',0),gSmear=g('smear',0),gSharpen=g('sharpen',0),gCut=cut),size))
-def dashcam(size):
-    s=(1600,900)
-    sm=run('camera',[tex(base)],dict(gFrom=(0,0),gSize=(1,1),gTexel=(1/s[0],1/s[1]),gBlur=0,gGain=1.1,gContrast=1.22,gLift=.025,gSaturation=.88,gTint=(.97,1.01,1)),s)
-    return img(run('dash',[sm],dict(gTexel=(1/s[0],1/s[1]),gTime=3,gAspect=s[0]/s[1]),size))
-out=Image.new('RGB',(1920,2160)); out.paste(dashcam((1920,1080)).resize((960,540),Image.LANCZOS),(0,1620))
+def dashcam(size,name='dashcam',W0=1600,H0=900):
+    L=re.search(r"looks\."+name+r" = \{(.*?)\n?  ?wobble = ([\d.]+)",src,re.S); g=lambda k:float(re.search(r'\b'+k+r' = (-?[\d.]+)',L[0])[1])
+    s=(W0,H0)
+    sm=run('camera',[tex(base)],dict(gFrom=(0,0),gSize=(1,1),gTexel=(1/s[0],1/s[1]),gBlur=0,gGain=g('gain'),gContrast=g('contrast'),gLift=g('lift'),gSaturation=g('saturation'),gTint=tuple(map(float,re.search(r'rgb\((.*?)\)',L[0])[1].split(',')))),s)
+    return img(run('dash',[sm],dict(gTexel=(1/s[0],1/s[1]),gTime=3,gAspect=s[0]/s[1],**{'g'+k.capitalize():g(k) for k in ('bend','fringe','sharpen','squares','glass','noise','dark','soft','wobble')}),size))
+out=Image.new('RGB',(1920,2160)); out.paste(dashcam((1920,1080)).resize((960,540),Image.LANCZOS),(0,1620)); out.paste(dashcam((1920,1080),'helmet',1067,600).resize((960,540),Image.LANCZOS),(960,1620))
 for k,(i,t,c,b) in enumerate([('tape',21.3,0,0),('tape',26.31,.8,.3),('digicam',21,0,0),('night',22,0,0)]):
     out.paste(make(i,(1920,1080),t,c,b).resize((960,540),Image.LANCZOS),((k%2)*960,(k//2)*540))
 base=im.copy(); ImageDraw.Draw(base).rectangle([0,0,W,370],fill=(255,255,255)); out.paste(make('tape',(1920,1080),21.3).resize((960,540)),(0,1080)); base=im

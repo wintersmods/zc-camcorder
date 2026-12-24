@@ -87,7 +87,7 @@ local function plan(settings)
     end
   end
   local fine = runScan(frames, near, lag, 0.6, 0.85)
-  local world = { paths = {}, main = main, aspect = aspect(settings), track = ac.findNodes('trackRoot:yes') }
+  local world = { paths = {}, main = main, aspect = aspect(settings), lens = settings.cameras ~= 'mixed', track = ac.findNodes('trackRoot:yes') }
   for _, i in ipairs(near) do
     local p = path.new(fine, i, frameTime)
     if #p.list > 2 then world.paths[i] = p end
@@ -150,7 +150,8 @@ local function pointCamera(shot, t)
     ac.focusCar(inside and shot.mount.car or clip.world.main)
     ac.setCurrentCamera(inside and ac.CameraMode.Cockpit or ac.CameraMode.Free)
   end
-  showHead(shot.mount and shot.mount.car, shot.mount ~= nil and shot.mount.inside and not shot.mount.helmet)
+  showHead(shot.mount and shot.mount.car, shot.mount ~= nil and shot.mount.inside
+    and (not shot.mount.helmet or shot.type == 'helmet' and heads.mounted(shot.mount.car) ~= nil))
   ac.forceDetailedCarLOD(clip.world.main)
   local pos, look, up, fov, blur = shots.camera(shot, t)
   grabbed.transform.position, grabbed.transform.look, grabbed.transform.up = pos, look, up
@@ -181,7 +182,7 @@ end
 local function lookAndSize(settings)
   local look
   for _, l in ipairs(looks.list) do if l.id == settings.look then look = l end end
-  if settings.cameras == 'dashcam' then look = looks.dashcam end
+  if settings.cameras ~= 'mixed' then look = settings.cameras == 'dashcam' and looks.dashcam or looks.helmet end
   return look, settings.vertical and vec2(1080, 1920) or vec2(1920, 1080)
 end
 
@@ -423,7 +424,7 @@ local function run(kind, settings)
   local look = openVideo(settings)
   takeCamera()
   local frameTime = sim.replayFrameMs / 1000
-  local world = { main = math.max(0, sim.focusedCar), aspect = aspect(settings), paths = {} }
+  local world = { main = math.max(0, sim.focusedCar), aspect = aspect(settings), lens = true, paths = {} }
   local shot = shots.long(kind, world, os.time() % 100000)
   clip = { frameTime = frameTime, world = world }
   local clock = { t = sim.replayCurrentFrame * frameTime }

@@ -14,9 +14,13 @@ looks.list = {
   { id = 'clean', name = 'Clean', microphone = false, stamp = rgbm(1, 1, 1, 0.85) }
 }
 
--- Not in the list: it comes with the dash cam.
+-- Not in the list: they come with the dash cam and the helmet cam.
 looks.dashcam = { id = 'dashcam', name = 'Dash cam', microphone = true, fps = 30, lines = 900, saturation = 0.88, contrast = 1.22, lift = 0.025,
-  tint = rgb(0.97, 1.01, 1), gain = 1.1 }
+  tint = rgb(0.97, 1.01, 1), gain = 1.1, bend = 0.3, fringe = 0.006, sharpen = 1.5, squares = 1, glass = 0.05, noise = 0.035, dark = 0.55, soft = 0,
+  wobble = 0 }
+looks.helmet = { id = 'helmet', name = 'Helmet cam', microphone = true, fps = 30, lines = 600, saturation = 0.82, contrast = 1.3, lift = 0.035,
+  tint = rgb(1.03, 1, 0.95), gain = 1.18, bend = 0.44, fringe = 0.016, sharpen = 1.2, squares = 0.75, glass = 0, noise = 0.09, dark = 0.85, soft = 1,
+  wobble = 0.0012 }
 
 local FONT = 'VCR OSD Mono:' .. ac.getFolder(ac.FolderID.ExtRoot) .. '/lua/pp-filters/vhs/vcr_osd_mono.ttf'
 
@@ -114,45 +118,50 @@ local playback = {
     }]]
 }
 
--- A wide plastic lens behind glass, too much sharpening, and a file that is squeezed hard.
+-- A small wide plastic lens, too much sharpening, and a file that is squeezed hard. For the dash cam and the helmet cam.
 local dash = {
   textures = { txInput = false },
-  values = { gTexel = vec2(), gTime = 0, gAspect = 1 },
+  values = { gTexel = vec2(), gTime = 0, gAspect = 1, gBend = 0, gFringe = 0, gSharpen = 0, gSquares = 0, gGlass = 0, gNoise = 0, gDark = 0,
+    gSoft = 0, gWobble = 0 },
   shader = [[
     float rand(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
     float2 lens(float2 uv, float more) {
       float2 d = uv - 0.5;
       float2 a = d * float2(gAspect, 1);
       float r = dot(a, a) / (0.25 * (gAspect * gAspect + 1));
-      return 0.5 + d * (0.7 + (0.3 + more) * r - more);
+      return 0.5 + d * (1 - gBend + (gBend + more) * r - more);
     }
     float3 get(float2 uv) {
-      return float3(txInput.SampleLevel(samLinearSimple, lens(uv, 0.006), 0).r, txInput.SampleLevel(samLinearSimple, lens(uv, 0), 0).g,
-        txInput.SampleLevel(samLinearSimple, lens(uv, -0.006), 0).b);
+      return float3(txInput.SampleLevel(samLinearSimple, lens(uv, gFringe), 0).r, txInput.SampleLevel(samLinearSimple, lens(uv, 0), 0).g,
+        txInput.SampleLevel(samLinearSimple, lens(uv, -gFringe), 0).b);
     }
     float luma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
     float4 main(PS_IN pin) {
       float2 uv = pin.Tex;
-      float2 px = gTexel * 1.4;
+      uv.x += (sin(uv.y * 7 + gTime * 83) + sin(uv.y * 13 - gTime * 131) * 0.6) * gWobble;  // the picture is read line by line while the camera shakes
+      float2 mid = (uv - 0.5) * float2(gAspect, 1);
+      float corner = dot(mid, mid) / (0.25 * (gAspect * gAspect + 1));  // 1 in the corners
+      float2 px = gTexel * (1.4 + gSoft * corner * 3.2);
       float3 c = get(uv);
       float3 around = (get(uv + float2(px.x, 0)) + get(uv - float2(px.x, 0)) + get(uv + float2(0, px.y)) + get(uv - float2(0, px.y))) / 4;
       float edge = abs(luma(c) - luma(around));
-      c += (luma(c) - luma(around)) * 1.5;
+      c = lerp(c, around, gSoft * saturate(corner * 1.1));
+      c += (luma(c) - luma(around)) * gSharpen;
 
       // Squares of 8 by 8 lose what is hard to see
       float2 block = (floor(uv / gTexel / 8) + 0.5) * 8 * gTexel;
       float2 q = gTexel * 2;
       float3 flat = (get(block + q) + get(block - q) + get(block + float2(q.x, -q.y)) + get(block + float2(-q.x, q.y))) / 4;
       float detail = saturate(max(edge, abs(luma(c) - luma(flat)) * 0.6) * 16);
-      float3 rough = lerp(c, flat, 0.62 * (1 - detail));
+      float3 rough = lerp(c, flat, 0.62 * gSquares * (1 - detail));
       rough += (flat - luma(flat)) * 0.45 + luma(rough) - rough + (rough - luma(rough)) * 0.55;  // colours only have the detail of the squares
 
       // The dashboard shows a little in the glass
       float glass = smoothstep(0.35, 0.55, uv.y) * smoothstep(0.92, 0.7, uv.y);
-      rough += get(float2(uv.x, 1 - (uv.y - 0.35) * 0.3)) * 0.05 * glass;
-      rough += (rand(floor(uv / gTexel) * 0.0131 + frac(floor(gTime * 30) * 0.0719)) - 0.5) * 0.035 * (1 - saturate(luma(rough) * 1.5));
+      rough += get(float2(uv.x, 1 - (uv.y - 0.35) * 0.3)) * gGlass * glass;
+      rough += (rand(floor(uv / gTexel) * 0.0131 + frac(floor(gTime * 30) * 0.0719)) - 0.5) * gNoise * (1 - saturate(luma(rough)) * 0.75);
       float2 d = (uv - 0.5) * float2(gAspect, 1) / gAspect;
-      rough *= 1 - smoothstep(0.12, 0.42, dot(d, d)) * 0.55;
+      rough *= 1 - saturate(smoothstep(0.12, 0.42, dot(d, d)) * gDark);
       return float4(saturate(rough * 1.08), 1);
     }]]
 }
@@ -250,11 +259,18 @@ function looks.draw(target, look, options)
   v.gTexel = vec2(v.gSize.x / s.x, v.gSize.y / s.y)
   v.gBlur, v.gGain, v.gContrast, v.gLift, v.gSaturation, v.gTint = options.blur, look.gain or 1, look.contrast, look.lift, look.saturation, look.tint
   small:updateWithShader(camera)
-  if look.id == 'dashcam' then
+  if look.bend then
     dash.textures.txInput = small
     dash.values.gTexel, dash.values.gTime, dash.values.gAspect = vec2(1 / s.x, 1 / s.y), options.time % 1000, s.x / s.y
+    local d = dash.values
+    d.gBend, d.gFringe, d.gSharpen, d.gSquares, d.gGlass, d.gNoise = look.bend, look.fringe, look.sharpen, look.squares, look.glass, look.noise
+    d.gDark, d.gSoft, d.gWobble = look.dark, look.soft, look.wobble * math.min(1, options.car.speed / 120)
     target:updateWithShader(dash)
-    if words then dashText(target, look, options) end
+    if look == looks.dashcam then
+      if words then dashText(target, look, options) end
+    elseif options.tag > 0 then
+      drawText(target, look, { date = false, tag = options.tag, time = options.time })
+    end
     return
   end
   columns.textures.txInput = small
