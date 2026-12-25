@@ -25,6 +25,7 @@ render = { AntialiasingMode = { None = 0 }, TextureFormat = { R8G8B8A8 = { UNorm
 -- The road: x swings from side to side as z grows. Walls at 14 m from the middle, cliffs beyond 9 m on one side.
 local function road(s) return vec3(40 * math.sin(s / 45), 2 * math.sin(s / 200), s * 0.8) end
 local function carAt(index, t)
+  if M.grid then t = math.max(0, t - M.grid) end  -- they stand still until then
   local s = (index == 0 and 20 or index == 1 and 11 or 400) + (index < 2 and (t < 20 and 3 * t or t < 70 and 60 + 19 * (t - 20) or 1010 + 6 * (t - 70)) or 0)
   local p, q = road(s), road(s + 0.5)
   local way = (q - p):normalize()
@@ -72,6 +73,7 @@ function M.driver(index)
 end
 M.keys, M.mouse, M.wheel = {}, vec2(), 0
 ac = setmetatable({ getSim = function() return sim end, getCar = function(i) return car(i) end, dirname = function() return M.app end, log = function(s) M.log = s end,
+  getReplayFilename = function() return M.replay end, setWindowOpen = function(id) assert(id == 'main') M.opened = true end, shutdownAssettoCorsa = function() M.closed = true end,
   onRelease = function() end, FolderID = { ExtRoot = 1 }, getFolder = function() return 'C:/ac/extension' end,
   getCameraPosition = function() return M.start or vec3(500, 0, 500) end, getCameraForward = function() return vec3(0, 0, 1) end,
   GamepadButton = setmetatable({}, { __index = function(_, k) return k end }), GamepadAxis = setmetatable({}, { __index = function(_, k) return k end }),
@@ -128,6 +130,12 @@ ui.ExtraCanvas = function(size)
   return c
 end
 script = {}
+M.files = {}
+io.exists = function(f) return M.files[f] ~= nil end
+io.load = function(f) return M.files[f] end
+io.save = function(f, d) M.files[f] = d return true end
+io.deleteFile = function(f) M.files[f] = nil end
+JSON = { parse = function(s) return assert(loadstring('return ' .. s:gsub('"([%w_]+)"%s*:', '["%1"]=')))() end, stringify = function(t) return t end }
 
 M.video = {}  -- what the helper has written: replay time of each picture
 local clock, last, have, saving = 0, 0, nil, 0

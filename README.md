@@ -2,11 +2,11 @@
 
 Turns an Assetto Corsa replay into a finished video that looks like a mate filmed it.
 
-**Early version (0.6.4).** It records and saves videos with sound on my PC, but I'm still trying things out, so expect some rough edges.
+**Early version (0.7.0).** It records and saves videos with sound on my PC, but I'm still trying things out, so expect some rough edges.
 
 ## What it does
 
-**Make my clip** is one button. It watches the replay, finds the best moments (big angles, close tandems, near misses, fast corners), films them and cuts them together. The cameras are by the roadside, low by the guardrail, in the chase car, on the driver's helmet and in the passenger seat. If you don't like a shot, press **Another angle** next to it and film the clip again.
+**Make my clip** is one button. It watches the replay, finds the best moments (big angles, close tandems, overtakes, near misses, fast corners), films them and cuts them together. The cameras are by the roadside, low by the guardrail, in the chase car, on the driver's helmet and in the passenger seat. If you don't like a shot, press **Another angle** next to it and film the clip again.
 
 **Be the cameraman** puts the camera in your hands. Walk around in the replay or ride along in a car, and film with the mouse and keyboard or a gamepad. Film the same run a few times from different spots and it cuts your takes together.
 
@@ -52,6 +52,10 @@ To update, close the game and copy the new `apps` folder over the old one.
 
 **Lock on** makes the camera follow the car you're pointing at. Switch it off, before or while filming, and nothing steers the shot but you. On the helmet cam it turns the driver's head for you.
 
+## For other apps
+
+Another program can ask for a clip: it starts the game with a replay and leaves a small `request.json` in the app's folder. ZC Camcorder films that replay by itself, writes `result.json` and can close the game afterwards. The fields are explained at the top of `request.lua`.
+
 ## If something is wrong
 
 The recorder writes a log to `%TEMP%\ZCCamcorder.log`. Please include it if you report a problem, with the message the app shows.
@@ -71,5 +75,6 @@ On Linux with `g++-mingw-w64-x86-64-posix` installed:
     luajit tests/test_clip.lua apps/lua/ZCCamcorder tests
     luajit tests/test_cameraman.lua apps/lua/ZCCamcorder tests
     luajit tests/test_helmet.lua apps/lua/ZCCamcorder tests
+    luajit tests/test_request.lua apps/lua/ZCCamcorder tests
 
 They run the app in a small stand-in for the game.

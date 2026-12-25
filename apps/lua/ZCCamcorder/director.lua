@@ -27,6 +27,7 @@ local stage, progress = nil, 0
 local saving = false
 local message   -- result or error: text, details, file
 local grabbed, before, canvas
+local ride  -- the car that the camera is in, and where it was
 local playing = false
 
 local function fail(text, details) error({ text = text, details = details }, 0) end
@@ -46,7 +47,7 @@ end
 local function plan(settings)
   local sim = ac.getSim()
   local frameTime = sim.replayFrameMs / 1000
-  local main = math.max(0, sim.focusedCar)
+  local main = settings.main or math.max(0, sim.focusedCar)
   local seed = os.time() % 100000
   stage, progress = 'Watching the replay', 0
 
@@ -60,7 +61,8 @@ local function plan(settings)
   for i = 0, sim.carsCount - 1 do cars[#cars + 1] = i end
   local samples = runScan(frames, cars, lag, 0, 0.6)
   local scores, kinds = moments.score(samples, main, frameTime)
-  local chosen = moments.pick(samples, scores, kinds, frameTime, settings.seconds)
+  local finish = settings.finish and moments.finish(samples, frameTime, settings.finish)
+  local chosen = moments.pick(samples, scores, kinds, frameTime, settings.seconds, finish)
   if #chosen == 0 then fail('No driving found in this replay', 'Pick your car in the replay first, then try again.') end
 
   -- A closer look at the chosen moments, for the cars that are near
@@ -143,8 +145,6 @@ local function giveBackCamera()
     before = nil
   end
 end
-
-local ride  -- the car that the camera is in, and where it was
 
 --- The game uses the camera one frame after it gets it, when the car has moved on. This puts a camera in a car where it will be by then.
 local function goAlong(index, pos)
@@ -311,7 +311,7 @@ local function start(job)
   end
 end
 
---- settings: seconds, vertical, look (id), date, tag, microphone, save
+--- settings: seconds, vertical, look (id), date, tag, microphone, save. Optional: main (the car the clip is about) and finish (see request.lua)
 function director.makeClip(settings)
   start(function() found = nil plan(settings) prepareShots() play(settings) end)
 end
@@ -533,7 +533,7 @@ function director.stop()
   work, playing, filming, endless, saving = nil, false, nil, nil, false
   recorder.close()
   giveBackCamera()
-  message = message or { text = 'Stopped' }
+  message = message or { text = 'Stopped', stopped = true }
 end
 
 function director.update()

@@ -5,7 +5,7 @@
 One press in a replay gives a finished video. The app, not the player, picks the moments, the camera spots and the cuts.
 
 1. **Scan** (`scan.lua`): steps through the whole replay quickly and notes where every car is, then again in detail for the chosen moments.
-2. **Moments** (`moments.lua`): scores angle, speed, cornering, tandems and near misses, and picks the best windows. Shown in the order they happened.
+2. **Moments** (`moments.lua`): scores angle, speed, cornering, tandems, overtakes and near misses, and picks the best windows. Shown in the order they happened.
 3. **Shots** (`shots.lua`): splits each moment into shots of 2.5 to 5 seconds and finds a camera spot for each: roadside, guardrail, chase car or passenger. Spots need ground to stand on, a clear view and a safe distance from the cars.
 4. **Camera operator** (`operator.lua`): works out the hand-held aim, late zoom and shake ahead of time, so the same shot always comes out the same.
 5. **Play and record** (`director.lua`, `recorder.lua`): the replay plays at normal speed, so smoke and sound are right. Recording holds while it jumps to the next moment.
@@ -13,6 +13,15 @@ One press in a replay gives a finished video. The app, not the player, picks the
 
 "Another angle" gives one shot a new camera and keeps the others; the clip is then made again.
 If recording doesn't work on a PC, the clip can still be played on screen and recorded with OBS.
+
+## Asked by another app (`request.lua`)
+
+My Touge app keeps the replay of a big win and lets the player turn it into a clip. It starts the game with that replay and leaves `request.json` next to this app. The clip then makes itself with the player's own look, `result.json` says what came of it, and the game closes. If something fails the game stays open, so the message can be read.
+
+- The request is only taken if it names the replay that is open, and it is deleted right away. Opening the replay again later doesn't start anything.
+- It waits until the replay plays at normal speed.
+- With `finish`, the last race in the replay is looked up: all cars stand still for more than 1.5 s, and that many seconds after they leave is the finish. One moment ends 2 s after it. The others are picked as usual.
+- An overtake counts as a moment of its own: another car within 25 m goes from clearly in front to clearly behind, or the other way round.
 
 ## Be the cameraman (`cameraman.lua`)
 

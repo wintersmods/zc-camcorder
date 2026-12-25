@@ -4,6 +4,7 @@ local look = require('look')
 local looks = require('looks')
 local shots = require('shots')
 local director = require('director')
+local request = require('request')
 
 local settings = ac.storage({ seconds = 30, vertical = false, look = 'tape', date = true, tag = true, microphone = true, save = true, follow = true, cameras = 'mixed', heads = true, run = 0 })
 
@@ -14,6 +15,7 @@ end
 
 function script.update()
   director.update()
+  request.update(director, current)
 end
 
 local function button(id, text, x, y, w, h, on, size)
